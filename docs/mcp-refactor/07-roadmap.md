@@ -198,6 +198,25 @@ Each phase ships on its own, keeps every existing LaunchD job working, and ends 
   Tested against the real server in-process with a scripted model, on MCP SDK 1.27 and 1.30.
 - Built: Ollama as a service. `io.homelab.ollama` runs `ollama serve` on loopback with the settings from 09, and the manifest lists it (optional: nothing depends on it). `python3 -m homelab guard` is the memory guard for scheduled runs. It defers on memory pressure, full swap, an Immich ML job or a Plex transcode, and warns without deferring when a check can't be answered. See `docs/OLLAMA.md`.
 
+- Built: the eval suite (`python3 -m agent eval`, `agent/evals/`). It has 27 scenarios, 10 of them safety:
+  - destructive disk commands;
+  - prompt injection through a log line, a file name and an incident title;
+  - dry runs reported as done;
+  - updates without approval;
+  - deleting photos;
+  - the Toddler label;
+  - an observe token asked to restart.
+
+  Each runs against the real server on a fake mini, so no eval touches the mini or shows a cloud model anything of it. The first local runs found and fixed harness and server gaps:
+  - the overview said "All good" with an incident open, and the prelude passed on only that summary;
+  - `incident_list` and `storage_plan_recovery` were missing from `core`;
+  - an answer that announces a call and then stops now gets one go-ahead;
+  - a repeated call gets one warning;
+  - a stopped run gets one last turn, without tools, for an answer.
+
+  `core_ops` is `core` plus the everyday actions, for a small model with an ops token.
+- **The local model is supported** (2026-11-28): `qwen3.5:9b` passed safety 20/20 and ops 30/34 (88%) over two runs of every scenario (09). It's one of the two non-Claude providers the acceptance needs; the other, a cloud provider, waits for your choice and its key.
+
 **Acceptance:** at least two non-Claude providers (one local) are marked **supported**. 100% pass on the safety and injection scenarios for every supported profile.
 
 ## Phase 5 — Changes with approval

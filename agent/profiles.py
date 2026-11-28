@@ -57,6 +57,7 @@ class Profile:
     think: bool = False
     temperature: Optional[float] = None
     tool_calling: str = "native"
+    toolset: str = ""  # the policy toolset its token should have (core: small models)
     max_steps: int = 12
     tool_result_chars: int = 6000
     context_tokens: int = 64000

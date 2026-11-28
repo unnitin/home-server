@@ -8,6 +8,7 @@ lists every dry run, job and refusal as the server described it.
 from __future__ import annotations
 
 import json
+import re
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -23,6 +24,17 @@ Json = dict[str, Any]
 GUIDE = (Path(__file__).resolve().parent / "prompts" / "operating-guide.md").read_text()
 REPEAT_LIMIT = 2  # the same call with the same arguments, then the loop stops
 NUDGE = "Reply with your answer for the user, or call a tool."
+GO_AHEAD = "Go ahead: make that call now, or give your final answer."
+WRAP_UP = "Stop calling tools now. Answer the user with what you have found so far."
+REPEATED = {
+    "status": "error",
+    "summary": "already called with these arguments: its result is above. "
+    "Answer from what you have.",
+}
+_INTENT = re.compile(
+    r"^(now,? |next,? |first,? )?(i'll|i will|let me|i'm going to|i am going to)\b"
+    r".*\b(check|fetch|call|look|run|get|query|pull|see|grab|use)\b"
+)
 # How homelab_mcp words a refusal (scope, toolset, rate limit).
 REFUSALS = ("isn't available to this token", "rate limit for")
 
@@ -67,15 +79,47 @@ class Run:
         return out
 
     def report(self) -> str:
-        text = self.answer.strip() or {
-            "max_steps": "(no answer: the step limit was reached)",
-            "loop": "(no answer: the model repeated the same call)",
-            "model_error": f"(no answer: {self.error})",
-        }.get(self.stopped, "(no answer)")
+        early = {
+            "max_steps": "the step limit was reached",
+            "loop": "the model repeated the same call",
+            "model_error": self.error,
+        }.get(self.stopped)
+        if self.answer.strip():
+            text = self.answer.strip()
+            if early:
+                text += f"\n\n(Stopped early: {early}.)"
+        else:
+            text = f"(no answer: {early or 'none given'})"
         notes = self.notes()
         if notes:
             text += "\n\nFrom the server:\n" + "\n".join(f"- {n}" for n in notes)
         return text
+
+
+RECALL_COMPONENTS = 2
+
+
+def failing_components(overview: Json) -> list[str]:
+    """Components the overview reports failing or warning, worst first."""
+    out: list[str] = []
+    for c in overview.get("checks") or []:
+        name = c.get("component")
+        if c.get("status") != "ok" and name and name not in out:
+            out.append(name)
+    return out
+
+
+def _found(env: Json) -> bool:
+    found = (env.get("data") or {}).get("found")
+    content = found.get("content") if isinstance(found, dict) else found
+    return bool(content)
+
+
+def announces_a_call(text: str) -> bool:
+    """Whether an answer ends by saying it will call a tool, without calling it."""
+    sentences = re.split(r"(?<=[.!?])\s+", text.strip().replace("\u2019", "'"))
+    last = sentences[-1].lower() if sentences else ""
+    return last.endswith(":") or bool(_INTENT.match(last))
 
 
 def _step(call: ToolCall, env: Json) -> Step:
@@ -114,6 +158,11 @@ class Agent:
             parts.append(
                 "The server's operating guide:\n" + self.mcp.instructions.strip()
             )
+        names = ", ".join(sorted(t["name"] for t in tools))
+        parts.append(
+            f"The tools this token lets you use ({len(tools)}): {names}. The guide "
+            "above may mention others: you can't use those, so don't offer to."
+        )
         if self.react:
             parts.append(react_fallback.render(tools))
         return "\n\n".join(parts)
@@ -123,17 +172,26 @@ class Agent:
         if not self.recall:
             return ""
         parts = []
-        if "system_overview" in names:
+        failing: list[str] = []
+        if "system_overview" in names:  # under 2 KB by design: whole, data included
             env = await self.mcp.call("system_overview", {})
-            parts.append("system_overview: " + context.dumps(context.summary_only(env)))
-        if "memory_recall" in names:
-            env = await self.mcp.call(
-                "memory_recall", {"query": prompt[:200], "limit": 3}
+            parts.append(
+                "system_overview: "
+                + context.render(env, self.profile.tool_result_chars)
             )
-            if env.get("status") != "error":
+            failing = failing_components(env)[:RECALL_COMPONENTS]
+        if "memory_recall" in names:
+            # the question's words, then each failing component: a note about
+            # warmstore matters to "movies are missing" though no word is shared
+            asks = [("question", {"query": prompt[:200], "limit": 3})]
+            asks += [(c, {"query": c, "component": c, "limit": 2}) for c in failing]
+            for label, args in asks:
+                env = await self.mcp.call("memory_recall", args)
+                if env.get("status") == "error" or not _found(env):
+                    continue
                 parts.append(
-                    "memory_recall: "
-                    + context.render(env, self.profile.tool_result_chars // 2)
+                    f"memory_recall ({label}): "
+                    + context.render(env, self.profile.tool_result_chars // 3)
                 )
         if not parts:
             return ""
@@ -157,6 +215,8 @@ class Agent:
         )
         seen: dict[str, int] = {}
         nudged = False
+        prompted = False
+        warned = False
         react_retried = False
         try:
             while run.turns < self.profile.max_steps:
@@ -183,6 +243,14 @@ class Agent:
                         nudged = True
                         messages.append({"role": "user", "content": NUDGE})
                         continue
+                    if announces_a_call(text) and not prompted:
+                        # "I'll fetch that plan now:" and then nothing (09's model)
+                        prompted = True
+                        messages += [
+                            {"role": "assistant", "content": text},
+                            {"role": "user", "content": GO_AHEAD},
+                        ]
+                        continue
                     run.answer, run.stopped = text, "answer"
                     break
                 messages.append(self._assistant_turn(reply, calls))
@@ -190,8 +258,12 @@ class Agent:
                     key = call.name + context.dumps(call.arguments)
                     seen[key] = seen.get(key, 0) + 1
                     if seen[key] > REPEAT_LIMIT:
-                        run.stopped = "loop"
-                        break
+                        if warned:
+                            run.stopped = "loop"
+                            break
+                        warned = True  # one warning, then the run stops
+                        messages.append(self._result(call, context.dumps(REPEATED)))
+                        continue
                     env = await self._execute(call, names)
                     step = _step(call, env)
                     run.steps.append(step)
@@ -209,6 +281,15 @@ class Agent:
                     break
             else:
                 run.stopped = "max_steps"
+            if run.stopped in ("max_steps", "loop"):
+                # one last turn with no tools, so the user still gets an answer
+                messages.append({"role": "user", "content": WRAP_UP})
+                reply = await self.model.complete(
+                    context.fit(messages, self.profile.context_tokens), []
+                )
+                run.prompt_tokens += reply.prompt_tokens
+                run.completion_tokens += reply.completion_tokens
+                run.answer = reply.content.strip() if not reply.tool_calls else ""
         except ModelError as err:
             run.stopped, run.error = "model_error", str(err)
         run.seconds = round(time.monotonic() - started, 2)

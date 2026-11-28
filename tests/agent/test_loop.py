@@ -83,6 +83,8 @@ def test_a_repeated_call_stops_the_loop(server):
     model = Scripted(*(same for _ in range(6)))
     r = run(server, token, model)
     assert r.stopped == "loop" and len(r.steps) == 2
+    assert model.seen[-1][-1]["content"] == loop.WRAP_UP  # then one turn, no tools
+    assert model.tool_lists[-1] == []
 
 
 def test_the_step_limit_ends_a_run(server):
@@ -90,14 +92,15 @@ def test_the_step_limit_ends_a_run(server):
     model = Scripted(
         *(
             call("service_status", n, service=s)
-            for n, s in enumerate(
-                ["plex", "jellyfin", "immich", "plex", "jellyfin", "immich"]
-            )
-        )
+            for n, s in enumerate(["plex", "jellyfin", "immich"])
+        ),
+        say("So far: all three are up."),  # the wrap-up turn
     )
     r = run(server, token, model, profile={"max_steps": 3})
     assert r.stopped == "max_steps" and r.turns == 3
-    assert "step limit" in r.report()
+    assert r.answer == "So far: all three are up."
+    assert model.tool_lists[-1] == []  # the wrap-up offers no tools
+    assert "Stopped early: the step limit" in r.report()
 
 
 def test_an_empty_reply_gets_one_nudge(server):
@@ -141,3 +144,48 @@ def test_json_react_for_a_model_without_tool_calling(server):
 def test_a_bad_token_is_a_clear_error(server):
     with pytest.raises(MCPError, match="401"):
         run(server, "hlk_not-a-token", Scripted(say("x")))
+
+
+def test_an_answer_that_announces_a_call_gets_one_go_ahead(server):
+    token = auth.create("agent-observe", ["observe"])
+    model = Scripted(
+        say("coldstore is degraded. I'll fetch the recovery plan now:"),
+        call("storage_plan_recovery", tier="coldstore"),
+        say("Replace disk8s2."),
+    )
+    r = run(server, token, model, recall=False)
+    assert r.answer == "Replace disk8s2." and r.calls == ["storage_plan_recovery"]
+    assert model.seen[1][-1]["content"] == loop.GO_AHEAD
+
+
+@pytest.mark.parametrize(
+    "text, announces",
+    [
+        ("I'll fetch that plan now:", True),
+        ("Here's what I found. Let me check the logs.", True),
+        ("Coldstore is fine.", False),
+        ("Would you like me to check anything else?", False),
+        ("You'll need to restart it manually.", False),
+    ],
+)
+def test_announces_a_call(text, announces):
+    assert loop.announces_a_call(text) is announces
+
+
+def test_a_repeated_call_is_warned_once_and_can_still_end_in_an_answer(server):
+    token = auth.create("agent-observe", ["observe"])
+    same = call("service_status", service="plex")
+    model = Scripted(same, same, same, say("Plex is up."))
+    r = run(server, token, model, recall=False)
+    assert r.stopped == "answer" and len(r.steps) == 2
+    assert "already called" in model.seen[3][-1]["content"]
+
+
+def test_the_system_prompt_names_only_the_tokens_tools(server):
+    token = auth.create("agent-observe", ["observe"])
+    model = Scripted(say("ok"))
+    run(server, token, model, recall=False)
+    system = model.seen[0][0]["content"]
+    assert "The tools this token lets you use" in system
+    listed = system.split("The tools this token lets you use", 1)[1]
+    assert "system_overview" in listed and "service_restart" not in listed

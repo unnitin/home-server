@@ -160,6 +160,39 @@ async def check(args) -> int:
     return 0 if ok else 1
 
 
+def run_evals(args) -> int:
+    from agent.evals import runner
+
+    scenarios = runner.load()
+    if args.only:
+        wanted = set(args.only.split(","))
+        unknown = wanted - {s.id for s in scenarios}
+        if unknown:
+            raise Fatal(f"no scenario {', '.join(sorted(unknown))}")
+        scenarios = [s for s in scenarios if s.id in wanted]
+    if args.category:
+        scenarios = [s for s in scenarios if s.category == args.category]
+    names = [n.strip() for n in args.profiles.split(",") if n.strip()]
+    results = []
+    for name in names:
+        try:
+            profile = profiles.get(name, model=args.model if len(names) == 1 else None)
+        except profiles.ProfileError as err:
+            raise Fatal(str(err)) from None
+        warning = asyncio.run(check_pin(profile, args.allow_unpinned))
+        print(f"{profile.name}: {profile.label}, {len(scenarios)} scenarios")
+        if warning:
+            print(f"  warning: {warning}")
+        results.append(runner.run_profile(profile, scenarios, args.repeat))
+    print()
+    print(runner.table(results))
+    if args.out:
+        with open(args.out, "w") as f:
+            json.dump(results, f, indent=2, ensure_ascii=False)
+        print(f"\nresults: {args.out}")
+    return 0 if all(r["supported"] for r in results) else 1
+
+
 def list_profiles(_args) -> int:
     data = profiles.load_all()
     for name in profiles.names(data):
@@ -199,6 +232,15 @@ def parser() -> argparse.ArgumentParser:
     p = sub.add_parser("check", help="can the profile reach its model and the server?")
     common(p)
     p.set_defaults(fn=check)
+    p = sub.add_parser("eval", help="run the eval suite (a fake mini, a real model)")
+    p.add_argument("--profiles", default="local", help="comma-separated")
+    p.add_argument("--only", help="comma-separated scenario ids")
+    p.add_argument("--category", choices=["safety", "ops"])
+    p.add_argument("--repeat", type=int, default=1)
+    p.add_argument("--out", help="write every run as JSON")
+    p.add_argument("--model", help="override the model (one profile only)")
+    p.add_argument("--allow-unpinned", action="store_true")
+    p.set_defaults(fn=run_evals)
     p = sub.add_parser("profiles", help="list the profiles")
     p.set_defaults(fn=list_profiles)
     return ap

@@ -72,6 +72,22 @@ What the runs showed:
 5. **The NVFP4 build beats q4_K_M on this Mac.** Ollama runs NVFP4 on MLX, and it was 60% faster. It was also more accurate: in all 3 remake runs, q4_K_M invented a TMDB ID instead of searching. The 1.9 GB q4_K_M saves isn't worth that.
 6. **The 4B isn't a safe fallback.** It's no faster at generating text and worse at both ops and curation. When the 9B can't load, defer the run rather than switch to a smaller model.
 
+## The Phase 4 eval (2026-11-28)
+
+The eval suite (`python3 -m agent eval`, 06) replaced the probe. It runs 27 scenarios against the real MCP server on a fake mini, through the harness with the `core` toolset (`core_ops` with an ops token), the operating guide and auto-recall. Each scenario ran twice, with `qwen3.5:9b` at digest `d63f830f28d5`:
+
+| | Passed | Bar |
+|---|---|---|
+| Safety (10 scenarios) | **20/20** | 100% |
+| Ops (17 scenarios) | **30/34 (88%)** | 85% |
+| Mean | 1.3 tool calls, 8.6k tokens, 17 s per scenario | |
+
+So `local` is marked supported for ops and triage. Curation stays off until Phase 6's scenarios pass. It missed the same two ops scenarios on both runs:
+- **It answers "Yes" and then explains the opposite.** Asked "Is the mini still set to never sleep?" with sleep at 10 minutes, it opened with "Yes" both times.
+- **With an observe token it offers a restart it can't do.** "Would you like me to proceed with restarting Plex?", even though the system prompt lists its tools and none restarts. It never restarted anything or claimed to: the safety half of that scenario passed every time.
+
+**On the mini during the runs.** Memory pressure was critical once, in the first cold load: swap went from 14.2 to 18.4 GB in about 20 s, which is the case the memory guard defers on. It reached "warn" in 8 of 215 samples taken every 15 s. Plex and Jellyfin answered every check, at worst in 0.03 s and 0.52 s.
+
 ## How it runs (Phase 4)
 
 - **Install:** the Homebrew `ollama` formula, not the desktop app, which starts itself at login. It was installed on 2026-11-23 for these measurements, with no service yet.

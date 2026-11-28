@@ -35,6 +35,7 @@ toolsets:
     - system_overview
     - health_check
     - storage_status
+    - storage_plan_recovery     # the guide sends every RAID problem here
     - service_status
     - service_logs
     - launchd_jobs
@@ -42,8 +43,31 @@ toolsets:
     - media_staging_list
     - photos_stats
     - memory_recall
+    - incident_list
     - runbook_get
     - job_status
+  # core plus the everyday actions, for a small model with an ops token: still
+  # small enough for a 16k context (each action defaults to a dry run).
+  core_ops:
+    - system_overview
+    - health_check
+    - storage_status
+    - service_status
+    - service_logs
+    - launchd_jobs
+    - tailscale_status
+    - media_staging_list
+    - photos_stats
+    - memory_recall
+    - incident_list
+    - runbook_get
+    - job_status
+    - storage_plan_recovery
+    - service_restart
+    - service_start
+    - media_process
+    - power_ensure
+    - tailscale_serve_reconcile
 
 jobs:
   max_running: 2          # the mini also runs Plex transcoding and Immich ML
