@@ -104,7 +104,7 @@ if command -v diskutil >/dev/null 2>&1; then
 fi
 
 # Collect LaunchD service status
-capture_command "sudo launchctl list | grep homelab" "$OUTPUT_DIR/launchd_homelab.txt" "LaunchD homelab services"
+capture_command "launchctl list | grep homelab" "$OUTPUT_DIR/launchd_homelab.txt" "LaunchD homelab services"
 
 # Collect Homebrew info
 if command -v brew >/dev/null 2>&1; then

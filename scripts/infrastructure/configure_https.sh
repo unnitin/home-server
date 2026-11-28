@@ -59,22 +59,40 @@ echo "Active network interface: $NETWORK_INTERFACE"
 echo "Current DNS servers:"
 networksetup -getdnsservers "$NETWORK_INTERFACE" || echo "No DNS servers set"
 
+# Each change below needs sudo (your password) and is made only when it's not
+# already in place, so a re-run with nothing to change asks for none.
+DNS_CHANGED=0
+
 # Configure DNS servers (Tailscale DNS + Cloudflare fallback)
-echo "Configuring DNS servers..."
-sudo networksetup -setdnsservers "$NETWORK_INTERFACE" 100.100.100.100 1.1.1.1
+WANT_DNS=$'100.100.100.100\n1.1.1.1'
+if [[ "$(networksetup -getdnsservers "$NETWORK_INTERFACE" 2>/dev/null)" == "$WANT_DNS" ]]; then
+    echo "DNS servers already set"
+else
+    echo "Configuring DNS servers..."
+    sudo networksetup -setdnsservers "$NETWORK_INTERFACE" 100.100.100.100 1.1.1.1
+    DNS_CHANGED=1
+fi
 
 # Create domain-specific resolver for .ts.net domains (permanent fix for macOS DNS issues)
-echo "Configuring domain-specific DNS resolver for .ts.net..."
-sudo mkdir -p /etc/resolver
-echo -e "nameserver 100.100.100.100\nport 53" | sudo tee /etc/resolver/ts.net >/dev/null
+WANT_RESOLVER=$'nameserver 100.100.100.100\nport 53'
+if [[ -f /etc/resolver/ts.net && "$(cat /etc/resolver/ts.net)" == "$WANT_RESOLVER" ]]; then
+    echo "The .ts.net resolver is already in place"
+else
+    echo "Configuring domain-specific DNS resolver for .ts.net..."
+    sudo mkdir -p /etc/resolver
+    printf '%s\n' "$WANT_RESOLVER" | sudo tee /etc/resolver/ts.net >/dev/null
+    DNS_CHANGED=1
+fi
 
-# Flush DNS cache
-echo "Flushing DNS cache..."
-sudo dscacheutil -flushcache
-sudo killall -HUP mDNSResponder
+if [[ "$DNS_CHANGED" == "1" ]]; then
+    # Flush DNS cache
+    echo "Flushing DNS cache..."
+    sudo dscacheutil -flushcache
+    sudo killall -HUP mDNSResponder
 
-# Wait for DNS to propagate
-sleep 3
+    # Wait for DNS to propagate
+    sleep 3
+fi
 
 # Test DNS resolution
 echo "Testing DNS resolution..."

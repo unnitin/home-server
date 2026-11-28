@@ -467,7 +467,9 @@ def env_items(m: Manifest) -> list[tuple[str, str]]:
                 f"{root}/{m.media.staging}/{lib.staging}",
             ),
         ]
-    for setting, value in m.power.model_dump().items():
+    power = m.power.model_dump()
+    items.append((env_key("power", "settings"), " ".join(power)))
+    for setting, value in power.items():
         items.append((env_key("power", setting), str(value)))
     photos = m.storage.tiers[m.photos.tier].mount
     items += [

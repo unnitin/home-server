@@ -42,7 +42,7 @@ Infrastructure layer managing Docker runtime, networking, VPN, and system config
 
 #### **configure_power.sh**
 **Purpose**: Configure Mac mini for 24/7 headless server operation  
-**Usage**: Run during setup or manually to optimize power management  
+**Usage**: Run from a terminal during setup or by hand. It applies the manifest's power profile through `core/ensure_power_settings.sh --interactive` (no password once the sudo rule is installed), then a few one-time settings outside the profile (`hibernatemode`, `acwake`, `ttyskeepawake`, `autopoweroff`, standby delays, `sms`), each changed only when it differs, so a re-run with nothing to change asks for no password  
 **Features**: Prevents system sleep, optimizes settings for headless operation
 
 ## 📁 Library
