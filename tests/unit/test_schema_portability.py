@@ -27,7 +27,10 @@ pytest.importorskip("mcp.server.fastmcp")
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "homelab_mcp"))
+sys.path.insert(0, str(REPO))
 import mcp_server  # noqa: E402
+
+from agent import schemas  # noqa: E402
 
 SNAPSHOT = REPO / "tests" / "mcp" / "tools_list.json"
 NAME = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
@@ -80,39 +83,9 @@ def test_name_description_and_flat_schema(tool):
         check_property(name, prop)
 
 
-def to_openai_strict(schema: dict) -> dict:
-    """What a harness sends with strict: true: all required, nullable as a type list."""
-    props = {}
-    for name, prop in schema.get("properties", {}).items():
-        p = {k: v for k, v in prop.items() if k not in ("default", "title")}
-        if "anyOf" in p:
-            inner = next(o for o in p.pop("anyOf") if o.get("type") != "null")
-            p.update({k: v for k, v in inner.items() if k != "title"})
-            p["type"] = [p.get("type", "string"), "null"]
-        props[name] = p
-    return {
-        "type": "object",
-        "properties": props,
-        "required": list(props),
-        "additionalProperties": False,
-    }
-
-
-def to_gemini(schema: dict) -> dict:
-    """Gemini's OpenAPI subset: nullable instead of anyOf, no defaults or titles."""
-    props = {}
-    for name, prop in schema.get("properties", {}).items():
-        p = {k: v for k, v in prop.items() if k not in ("default", "title")}
-        if "anyOf" in p:
-            inner = next(o for o in p.pop("anyOf") if o.get("type") != "null")
-            p.update({k: v for k, v in inner.items() if k != "title"})
-            p["nullable"] = True
-        props[name] = p
-    return {
-        "type": "object",
-        "properties": props,
-        "required": schema.get("required", []),
-    }
+# The harness's own converters (agent/schemas.py), so the lint checks what it sends.
+to_openai_strict = schemas.to_openai_strict
+to_gemini = schemas.to_gemini
 
 
 @pytest.mark.parametrize("tool", TOOLS, ids=lambda t: t.name)

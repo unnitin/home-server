@@ -53,7 +53,9 @@ homelab/        → control plane (depends on: config; runs scripts/ and diagnos
 homelab_mcp/    → MCP server: registers homelab's tools, health_check over diagnostics/, the
                   operating guide (instructions.md), resources and prompts; bearer tokens,
                   scope filtering, the T1 rate limit and the audit row for every call
-agent/          → model-agnostic harness (Phase 4, not yet written)
+agent/          → model-agnostic harness (`python3 -m agent ask|chat|check`): profiles.toml, models
+                  (Ollama and OpenAI-compatible chat over httpx), mcp_client, loop, context,
+                  react_fallback; reaches the server only over MCP with a token, like any client
 ```
 
 **Runtime boot order**: Colima → Storage mounts → Immich containers → Plex → Jellyfin → Tailscale → Media watcher
@@ -139,7 +141,7 @@ A script the system runs (a LaunchD job, an MCP job) never waits for a password:
 
 ## Python Conventions
 
-One `pyproject.toml` at the repo root covers the Python: `homelab/`, `homelab_mcp/`, `agent/` (later) and `scripts/takeout/`. Python files must:
+One `pyproject.toml` at the repo root covers the Python: `homelab/`, `homelab_mcp/`, `agent/` and `scripts/takeout/`. Python files must:
 - Pass `black --line-length=88` formatting
 - Pass `flake8 --max-line-length=88 --ignore=E203,W503`
 - Use type hints where practical
@@ -156,6 +158,13 @@ The Python LaunchD runs (`/opt/homebrew/bin/python3.11`) has pydantic but no PyY
 - **Long-running work is a job** (`homelab.jobs.submit`): the tool returns `status: pending` with a `job_id` at once, and a detached supervisor runs the argv through `homelab.exec`, so it survives a server restart. Give it a lock key (`media`, `service:<name>`) so two can't collide. A script can report `::progress N`, `::stage NAME` and `::result {json}` lines. In tests, the only job that runs is `tests/fixtures/jobs/steps.sh`.
 - **T1 actions** go in `ACTIONS` in `homelab/tools.py`, take `dry_run: bool = True`, and say exactly what they would do when dry.
 - **The state database** (`state.db`, under the manifest's `storage.state_dir` on the internal disk) changes only through migrations in `homelab/state/migrations/`, numbered and applied whole.
+
+### The harness (`agent/`)
+- **It's a client.** It reaches the mini only through the MCP server, with a bearer token named in its profile (read with `homelab.secrets`), and never calls a domain function or runs a subprocess. What it may do is the token's scope, enforced by the server.
+- **Model calls go through `agent/models.py`**: Ollama's `/api/chat`, or the OpenAI chat-completions shape that OpenAI, Gemini, Anthropic, OpenRouter, LM Studio and vLLM all accept. Provider quirks (schema dialects, tool-call shapes, retries) stay there and in `agent/schemas.py`, which the schema lint also runs. No SDK per provider.
+- **What the user is told about an action comes from the server's envelope** (`Run.notes`: dry runs, jobs, refusals), never only from the model's words: the local model reports dry runs as done (09).
+- **Profiles** are in `agent/profiles.toml`; per-machine values (a cloud model name, the tailnet URL) go in `agent/profiles.local.toml` (gitignored). A profile is marked `supported` only from an eval run.
+- **Tests** (`tests/agent/`) run the real server in-process on the fake mini and play the model with `Scripted` (`tests/agent/conftest.py`). No test calls a model.
 
 ---
 
@@ -223,7 +232,7 @@ bats tests/unit/
 pytest tests/ -v
 
 # The control plane and the tool-schema lint (as CI runs them)
-TEST_MODE=1 pytest tests/unit/ tests/homelab/
+TEST_MODE=1 pytest tests/unit/ tests/homelab/ tests/agent/
 
 # All tests with coverage
 pytest tests/ --cov=scripts --cov-report=term-missing
