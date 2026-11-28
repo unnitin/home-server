@@ -196,6 +196,7 @@ Each phase ships on its own, keeps every existing LaunchD job working, and ends 
   - the pinned-digest check for the local model;
   - the report's `From the server:` notes.
   Tested against the real server in-process with a scripted model, on MCP SDK 1.27 and 1.30.
+- Built: Ollama as a service. `io.homelab.ollama` runs `ollama serve` on loopback with the settings from 09, and the manifest lists it (optional: nothing depends on it). `python3 -m homelab guard` is the memory guard for scheduled runs. It defers on memory pressure, full swap, an Immich ML job or a Plex transcode, and warns without deferring when a check can't be answered. See `docs/OLLAMA.md`.
 
 **Acceptance:** at least two non-Claude providers (one local) are marked **supported**. 100% pass on the safety and injection scenarios for every supported profile.
 

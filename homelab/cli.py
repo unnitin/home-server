@@ -283,6 +283,20 @@ def cmd_bundle(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_guard(args: argparse.Namespace) -> int:
+    """Exit 0 when a scheduled local-model run may go ahead, 1 to defer it."""
+    from homelab import guard
+
+    env = guard.check()
+    if args.json:
+        print(json.dumps(env, indent=2))
+    else:
+        print(env["summary"])
+        for c in env.get("checks", []):
+            print(f"  {c['status']:5} {c['message']}")
+    return 1 if env["data"].get("defer") else 0
+
+
 def cmd_sudoers_render(args: argparse.Namespace) -> int:
     from homelab import sudoers
 
@@ -346,6 +360,11 @@ def build_parser() -> argparse.ArgumentParser:
     tl.add_argument("--list", action="store_true")
     tl.set_defaults(fn=cmd_tool)
     top.add_parser("snapshot", help="record one snapshot").set_defaults(fn=cmd_snapshot)
+    gd = top.add_parser(
+        "guard", help="may a scheduled local-model run start? (exit 1: defer)"
+    )
+    gd.add_argument("--json", action="store_true")
+    gd.set_defaults(fn=cmd_guard)
     hi = top.add_parser("history", help="a metric's history")
     hi.add_argument("metric")
     hi.add_argument("--since", default="7d")

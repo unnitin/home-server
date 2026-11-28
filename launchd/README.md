@@ -36,6 +36,15 @@ It prunes as it goes (full snapshots for 14 days, then one a day; metrics hourly
 
 ---
 
+### **io.homelab.ollama.plist** - The local model
+Runs `ollama serve` (Homebrew) on `127.0.0.1:11434`, never on the tailnet, for the harness's `local` profile. A model loads on the first request and unloads after 5 idle minutes. No repo script runs, so D19 and D27 don't apply. See [docs/OLLAMA.md](../docs/OLLAMA.md).
+
+**Service**: Ollama
+**Trigger**: System startup, KeepAlive
+**Check**: `python3 -m agent check --profile local`
+
+---
+
 ### **io.homelab.updatecheck.plist** - Maintenance
 Weekly automated update checks for all system components.
 

@@ -186,6 +186,18 @@
       "depends_on": [],
       "listen": "127.0.0.1:18765",
       "optional": false
+    },
+    "ollama": {
+      "kind": "process",
+      "launchd": "io.homelab.ollama",
+      "ports": [],
+      "health": {
+        "http": "http://127.0.0.1:11434/api/version",
+        "expect": 200
+      },
+      "depends_on": [],
+      "listen": "127.0.0.1:11434",
+      "optional": true
     }
   },
   "boot_order": [
@@ -200,7 +212,8 @@
     "tailscale",
     "updatecheck",
     "snapshot",
-    "mcp"
+    "mcp",
+    "ollama"
   ],
   "remote_access": {
     "tailscale_serve": [

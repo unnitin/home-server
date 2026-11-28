@@ -594,7 +594,8 @@
             "io.homelab.tailscale",
             "io.homelab.updatecheck",
             "io.homelab.snapshot",
-            "io.homelab.mcp"
+            "io.homelab.mcp",
+            "io.homelab.ollama"
           ],
           "title": "Label",
           "type": "string"
@@ -1187,7 +1188,8 @@
             "tailscale",
             "updatecheck",
             "snapshot",
-            "mcp"
+            "mcp",
+            "ollama"
           ],
           "title": "Service",
           "type": "string"
@@ -1249,7 +1251,8 @@
             "tailscale",
             "updatecheck",
             "snapshot",
-            "mcp"
+            "mcp",
+            "ollama"
           ],
           "title": "Service",
           "type": "string"
@@ -1285,7 +1288,8 @@
             "tailscale",
             "updatecheck",
             "snapshot",
-            "mcp"
+            "mcp",
+            "ollama"
           ],
           "title": "Service",
           "type": "string"
@@ -1323,7 +1327,8 @@
             "tailscale",
             "updatecheck",
             "snapshot",
-            "mcp"
+            "mcp",
+            "ollama"
           ],
           "title": "Service",
           "type": "string"
