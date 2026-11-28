@@ -49,6 +49,7 @@ A complete, batteries-included setup for a Mac mini home server featuring **Nati
 - [📺 **Jellyfin Setup & Usage**](docs/JELLYFIN.md) - Open-source media server setup
 - [📸 **Immich Setup & Usage**](docs/IMMICH.md) - Photo management and Google Takeout import
 - [🔒 **Tailscale Setup & Usage**](docs/TAILSCALE.md) - Remote access configuration
+- [🧠 **Ollama (local model)**](docs/OLLAMA.md) - The harness's private model on the mini
 
 ### Advanced Topics
 - [💾 **Storage Management**](docs/STORAGE.md) - RAID setup, growth, and backups

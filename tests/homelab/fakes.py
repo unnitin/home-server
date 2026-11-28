@@ -315,3 +315,9 @@ class Mini:
             ["sysctl", "-n", "kern.boottime"], "{ sec = 1000, usec = 0 } Thu Jan  1\n"
         )
         self.cmd(["sw_vers", "-productVersion"], "15.8.2\n")
+        # the memory guard (homelab/guard.py): normal pressure, swap barely used
+        self.cmd(["sysctl", "-n", "kern.memorystatus_vm_pressure_level"], "1\n")
+        self.cmd(
+            ["sysctl", "-n", "vm.swapusage"],
+            "total = 3072.00M  used = 512.00M  free = 2560.00M  (encrypted)\n",
+        )

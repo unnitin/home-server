@@ -42,6 +42,12 @@ def version(c: Optional[Client] = None) -> str:
     return mc.get("version", "")
 
 
+def transcodes(c: Optional[Client] = None) -> int:
+    """How many sessions Plex is transcoding now (for the memory guard)."""
+    mc = (c or client()).get("/status/sessions").get("MediaContainer", {})
+    return sum(1 for m in mc.get("Metadata") or [] if "TranscodeSession" in m)
+
+
 def sections(c: Optional[Client] = None, counts: bool = True) -> list[Section]:
     c = c or client()
     dirs = c.get("/library/sections").get("MediaContainer", {}).get("Directory", [])
