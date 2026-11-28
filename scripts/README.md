@@ -30,7 +30,7 @@ scripts/
 |--------|---------|---------|
 | [`core/environment.sh`](core/README.md#environmentsh) | Shared configuration: every `HOMELAB_*` value from the manifest | Sourced by every module |
 | [`core/fix_permissions.sh`](core/README.md#fix_permissionssh) | Fix script permissions | Manual maintenance |
-| [`core/ensure_power_settings.sh`](core/README.md#ensure_power_settingssh) | Monitor power settings | LaunchD io.homelab.powermgmt |
+| [`core/ensure_power_settings.sh`](core/README.md#ensure_power_settingssh) | Keep the power profile (fixes drift with the sudo rule) | LaunchD io.homelab.powermgmt, infrastructure/configure_power.sh |
 | [`core/health_check.sh`](core/README.md#health_checksh) | System health validation | Manual troubleshooting |
 | [`core/check_storage_usage.sh`](core/README.md#check_storage_usagesh) | Monitor storage usage | Manual monitoring |
 | [`core/install_sudoers.sh`](core/README.md#install_sudoerssh) | Install the scoped sudo rule (exact `pmset` commands only) | `sudo`, by hand at setup |
@@ -101,6 +101,18 @@ scripts/
 | [`takeout/enhanced_takeout_import.py`](takeout/DOCUMENTATION.md) | Python implementation for import | enhanced_takeout_import.sh |
 
 ---
+
+## 🔑 **Scripts that use sudo**
+
+Nothing the system runs by itself (a LaunchD job, an MCP job) ever waits for a password. Each use of `sudo` is one of three kinds:
+
+| Kind | Scripts | How it runs |
+|---|---|---|
+| **Unattended, exact commands** | `core/ensure_power_settings.sh` (and the `power_ensure` tool) | `sudo -n` for a command `/etc/sudoers.d/homelab` allows word for word: `pmset -a <setting> <value>` for the manifest's power profile. Without the rule, `sudo -n` fails at once and the script reports what it would have run. Install the rule once with `sudo scripts/core/install_sudoers.sh` |
+| **One-time setup, by a person** | `infrastructure/configure_https.sh` (DNS), `infrastructure/configure_power.sh` (settings outside the profile), `infrastructure/install_tailscale.sh`, `core/install_sudoers.sh` | `sudo` with your password, from a terminal. Each skips a change that's already in place, so a re-run with nothing to do asks for nothing |
+| **Disks, never automated** | `storage/create_*_raid.sh`, `storage/cleanup_disks.sh`, `storage/format_and_mount.sh` (`storage/lib/raid_common.sh`) | `sudo diskutil …` with your password, behind `RAID_I_UNDERSTAND_DATA_LOSS=1`. There is no sudo rule for `diskutil` and never will be, and no tool runs these |
+
+Scripts that only read or create folders as your user (`storage/setup_direct_mounts.sh`, the start scripts, the media watcher) need no sudo at all. `infrastructure/lib/tailscale.sh` retries a refused `tailscale` call once with `sudo -n`, which never prompts.
 
 ## 🔗 **Module Dependencies**
 

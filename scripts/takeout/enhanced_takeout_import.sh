@@ -133,11 +133,23 @@ install_system_dependencies() {
             local download_url="https://github.com/immich-app/immich-go/releases/latest/download/immich-go_Darwin_${arch}.tar.gz"
             local temp_dir=$(mktemp -d)
 
-            if curl -L -o "$temp_dir/immich-go.tar.gz" "$download_url" && \
+            # Into a folder this user can write, never with sudo: Homebrew's bin
+            # (already on PATH), else ~/.local/bin.
+            local bin_dir="${HOMEBREW_PREFIX:-/opt/homebrew}/bin"
+            if [[ ! -w "$bin_dir" ]]; then
+                bin_dir="$HOME/.local/bin"
+                mkdir -p "$bin_dir"
+            fi
+
+            if curl -fL -o "$temp_dir/immich-go.tar.gz" "$download_url" && \
                tar -xzf "$temp_dir/immich-go.tar.gz" -C "$temp_dir" && \
-               sudo mv "$temp_dir/immich-go" /usr/local/bin/ && \
-               chmod +x /usr/local/bin/immich-go; then
-                success "immich-go installed successfully via direct download"
+               mv "$temp_dir/immich-go" "$bin_dir/" && \
+               chmod +x "$bin_dir/immich-go"; then
+                success "immich-go installed successfully via direct download ($bin_dir)"
+                case ":$PATH:" in
+                    *":$bin_dir:"*) ;;
+                    *) log "Add $bin_dir to PATH to use immich-go from a shell" ;;
+                esac
                 rm -rf "$temp_dir"
             else
                 error "Failed to install immich-go. Please install manually from:"

@@ -17,9 +17,9 @@ Foundation layer providing system bootstrap, environment setup, and health check
 **Used By**: Manual maintenance
 
 ### **ensure_power_settings.sh**
-**Purpose**: Monitor and maintain Mac mini power settings for 24/7 server operation  
-**Usage**: Called automatically by LaunchD `io.homelab.powermgmt` service  
-**Dependencies**: `pmset` command  
+**Purpose**: Keep the manifest's power profile (`power:`). A drifted setting is put back with `sudo -n /usr/bin/pmset -a <setting> <value>`, one exact command per setting: it works unattended once the sudo rule is installed (`install_sudoers.sh`) and otherwise never prompts: it reports the drift and exits 1  
+**Usage**: Called by LaunchD `io.homelab.powermgmt`. By hand: `--check` (report only), `--interactive` (ask for the password if the rule isn't installed)  
+**Dependencies**: `environment.sh` (`HOMELAB_POWER_*`), `pmset`, `sudo -n`  
 **Used By**: LaunchD automation (powermgmt service)
 
 ### **health_check.sh**

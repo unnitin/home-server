@@ -132,6 +132,9 @@ Write `n=$((n + 1))`, never `((n++))`: a post-increment returns 1 when `n` is 0,
 ### bash 3.2
 LaunchD runs `/bin/bash`, which is bash 3.2. An empty array is unbound under `set -u`: expand it as `${arr[@]+"${arr[@]}"}`.
 
+### sudo
+A script the system runs (a LaunchD job, an MCP job) never waits for a password: it uses `sudo -n`, and only for a command `/etc/sudoers.d/homelab` allows word for word (`homelab/sudoers.py`: one `pmset -a <setting> <value>` per call). Without the rule it reports what it would have run. Setup scripts a person runs may use `sudo` with a password, but skip any change that's already in place. Folders on a mounted volume are created as the user, never with sudo. The kinds are listed in `scripts/README.md` ("Scripts that use sudo").
+
 ---
 
 ## Python Conventions
