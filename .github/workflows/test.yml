@@ -58,7 +58,7 @@ jobs:
       run: |
         export TEST_MODE=1
         export RAID_I_UNDERSTAND_DATA_LOSS=0
-        python -m pytest tests/unit/ tests/homelab/ -v --tb=short
+        python -m pytest tests/unit/ tests/homelab/ tests/agent/ -v --tb=short
 
     - name: Run Python integration tests (mocked)
       run: |

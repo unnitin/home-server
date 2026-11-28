@@ -7,6 +7,8 @@
 
 **Recommendation:** build `agent/` as roughly 600 lines on **LiteLLM** (one `completion()` API across Anthropic, OpenAI, Gemini, Bedrock, Ollama, LM Studio and vLLM) plus the **official `mcp` Python client SDK**. Owning the loop keeps behavior consistent across models. If you'd rather not own a loop, Pydantic AI covers most of this (multi-provider, MCP client, deferred tool approval) at the cost of a fast-moving dependency.
 
+**As built (2026-11-28): no LiteLLM.** Every provider the harness needs speaks one of two shapes: Ollama's `/api/chat`, or OpenAI chat completions, which Gemini, Anthropic, OpenRouter, LM Studio and vLLM also accept. `agent/models.py` speaks both over `httpx` in about 250 lines, so the harness runs on the mini's LaunchD Python, which already has `mcp` and `httpx`, with nothing installed. LiteLLM would have added a large dependency tree with access to every provider key, for features the harness doesn't use. Profiles are TOML (`agent/profiles.toml`, read with the standard library) for the same reason: that Python has no PyYAML. See [`agent/README.md`](../../agent/README.md).
+
 ## Components
 
 ```

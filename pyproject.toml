@@ -18,13 +18,15 @@ dependencies = [
 
 [project.optional-dependencies]
 mcp = ["mcp>=1.27,<2", "uvicorn", "starlette"]
+agent = ["mcp>=1.27,<2", "httpx"]  # the harness: no SDK per model provider
 dev = ["pytest>=7.4", "black>=23.7", "flake8>=6.0"]
 
 [project.scripts]
 homelab = "homelab.cli:main"
+homelab-agent = "agent.cli:main"
 
 [tool.setuptools]
-packages = ["homelab"]
+packages = ["homelab", "agent"]
 
 [tool.black]
 line-length = 88

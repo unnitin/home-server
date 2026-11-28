@@ -77,3 +77,6 @@ test_temp_*
 # Never commit .key files (private key). .crt is public but machine-specific.
 *.crt
 *.key
+
+# The harness: per-machine profiles (a cloud model name, the tailnet URL)
+agent/profiles.local.toml

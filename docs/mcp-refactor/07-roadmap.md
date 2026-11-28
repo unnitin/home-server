@@ -184,6 +184,19 @@ Each phase ships on its own, keeps every existing LaunchD job working, and ends 
   - dry-run and plan results rendered from the server's envelope
   - `tests/e2e/local_model/probe.py` replaced by the eval suite as the gate
 
+**Progress** (2026-11-28):
+- Built: D16's sudo half (#63). The power LaunchD job now restores drift with the scoped sudo rule and never prompts without it; one-time setup skips what's already set; needless sudo removed. The interactive prompts in `setup_full.sh` remain.
+- Built: the harness core, `agent/` (`python3 -m agent ask|chat|check|profiles`):
+  - Ollama and OpenAI-compatible chat over `httpx`, no LiteLLM (06 says why);
+  - MCP over streamable HTTP with the token and `X-Homelab-Model`;
+  - the loop, with a step limit, a repeated-call guard and one nudge on an empty reply;
+  - the context budget;
+  - the json_react fallback;
+  - auto-recall;
+  - the pinned-digest check for the local model;
+  - the report's `From the server:` notes.
+  Tested against the real server in-process with a scripted model, on MCP SDK 1.27 and 1.30.
+
 **Acceptance:** at least two non-Claude providers (one local) are marked **supported**. 100% pass on the safety and injection scenarios for every supported profile.
 
 ## Phase 5 — Changes with approval
