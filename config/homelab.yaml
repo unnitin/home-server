@@ -95,8 +95,12 @@ services:
     health: { http: "http://127.0.0.1:11434/api/version", expect: 200 }
     optional: true                       # nothing depends on it; the harness defers without it
     launchd: io.homelab.ollama
+  weekly:
+    kind: job
+    launchd: io.homelab.weekly             # Sundays: the harness's read-only report (agent/tasks.py)
+    optional: true                       # a report: nothing depends on it
 
-boot_order: [storage, powermgmt, colima, immich, plex, jellyfin, landing, media_watcher, tailscale, updatecheck, snapshot, mcp, ollama]
+boot_order: [storage, powermgmt, colima, immich, plex, jellyfin, landing, media_watcher, tailscale, updatecheck, snapshot, mcp, ollama, weekly]
 
 remote_access:
   # The ONLY list of tailnet mappings (D17). Serve, never Funnel: reachable from

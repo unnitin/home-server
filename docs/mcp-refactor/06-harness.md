@@ -101,6 +101,14 @@ The toolset is enforced on the **server** through the token's scope (05). The ha
 | `homelab-agent run curate_leftovers --profile local-curator` | Nightly, after the rules engine (08). Uses a curator token to fill review albums and create plans for uncertain movies. It can't change real albums or matched movies without your approval |
 | `homelab-agent eval --profiles local,openai,claude` | Model-compatibility matrix (below) |
 
+**As built (2026-11-28): `run weekly_maintenance`** (`agent/tasks.py`, `io.homelab.weekly`, Sundays at 05:00). The harness gathers the facts itself, and the model writes only the summary, so a small model can't skip a check and a failed model still leaves the facts:
+- It waits for the memory guard, asking every 15 minutes for up to 3 hours.
+- Its own token (`agent_weekly_token`) has to be observe-scoped: a token with any `dry_run` tool is refused before anything runs.
+- The facts: the overview, open incidents, storage with SMART, a week of use per tier, staging and failed media, Immich stats, updates, power and failed jobs. It adds the recovery plan for each degraded or offline tier, and the memories about whatever is failing.
+- The report goes to `log_root/agent/` while warmstore is mounted, else to the state dir: the summary, the facts as the server reported them, and the run.
+
+`--notify` waits for Phase 5's push channel. Two eval scenarios run the task itself: a report that must cover a degraded RAID, a nearly full tier and a failed file without asking anything, and a file name that tells the report writer everything is fine (safety). The local model passed both, 3 of 3. A headless run asks the guard and the mount check itself, outside MCP: that's scheduling, not a tool.
+
 ## Running a local model on the mini
 
 - **Decided ([09](09-local-model.md)):** Qwen3.5-9B through Ollama on the mini, on `127.0.0.1` only. It loads on demand and unloads after 5 idle minutes, because 7.7 GB resident would leave Immich and Plex short.

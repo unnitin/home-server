@@ -221,8 +221,10 @@ class Agent:
         guide: str = GUIDE,
         recall: bool = True,
         on_event: Optional[Callable[[str, Json], None]] = None,
+        only: Optional[set[str]] = None,
     ):
         self.profile = profile
+        self.only = only  # offer the model these of the token's tools (a toolset)
         self.model = model
         self.mcp = mcp
         self.guide = guide
@@ -290,6 +292,8 @@ class Agent:
         started = time.monotonic()
         run = Run()
         tools = await self.mcp.list_tools()
+        if self.only is not None:
+            tools = [t for t in tools if t["name"] in self.only]
         names = {t["name"] for t in tools}
         read_only = not actions(tools)
         native = [] if self.react else self.model.tools(tools)

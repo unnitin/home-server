@@ -45,6 +45,15 @@ Runs `ollama serve` (Homebrew) on `127.0.0.1:11434`, never on the tailnet, for t
 
 ---
 
+### **io.homelab.weekly.plist** - The weekly report
+Sundays at 05:00, `python3 -m agent run weekly_maintenance --profile local`: the harness gathers the week's facts with its own observe-scoped token (`agent_weekly_token` in the Keychain), the local model writes the summary, and the report goes to `<log_root>/agent/` (or the state dir's `agent/` while warmstore is offline). It waits up to 3 hours for the memory guard, and never acts: a token that could change anything is refused. See [agent/README.md](../agent/README.md#headless-runs). Python 3.11, which can read the external volumes (D27).
+
+**Service**: `agent/tasks.py`
+**Trigger**: `StartCalendarInterval`, Sundays 05:00
+**Check**: the newest `weekly_maintenance-*.md` in the report folder
+
+---
+
 ### **io.homelab.updatecheck.plist** - Maintenance
 Weekly automated update checks for all system components.
 

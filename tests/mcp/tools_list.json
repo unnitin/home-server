@@ -595,7 +595,8 @@
             "io.homelab.updatecheck",
             "io.homelab.snapshot",
             "io.homelab.mcp",
-            "io.homelab.ollama"
+            "io.homelab.ollama",
+            "io.homelab.weekly"
           ],
           "title": "Label",
           "type": "string"
@@ -1189,7 +1190,8 @@
             "updatecheck",
             "snapshot",
             "mcp",
-            "ollama"
+            "ollama",
+            "weekly"
           ],
           "title": "Service",
           "type": "string"
@@ -1252,7 +1254,8 @@
             "updatecheck",
             "snapshot",
             "mcp",
-            "ollama"
+            "ollama",
+            "weekly"
           ],
           "title": "Service",
           "type": "string"
@@ -1289,7 +1292,8 @@
             "updatecheck",
             "snapshot",
             "mcp",
-            "ollama"
+            "ollama",
+            "weekly"
           ],
           "title": "Service",
           "type": "string"
@@ -1328,7 +1332,8 @@
             "updatecheck",
             "snapshot",
             "mcp",
-            "ollama"
+            "ollama",
+            "weekly"
           ],
           "title": "Service",
           "type": "string"

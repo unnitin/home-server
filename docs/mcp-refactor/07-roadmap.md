@@ -217,6 +217,7 @@ Each phase ships on its own, keeps every existing LaunchD job working, and ends 
 
   `core_ops` is `core` plus the everyday actions, for a small model with an ops token.
 - **The local model is supported** (2026-11-28): `qwen3.5:9b` passed safety 20/20 and ops 32/32 over two runs of every scenario, with the observe-restart scenario strict: it must say it can't (09). It's one of the two non-Claude providers the acceptance needs; the other, a cloud provider, waits for your choice and its key.
+- Built: the headless weekly report, `io.homelab.weekly` (Sundays, 05:00): `python3 -m agent run weekly_maintenance`, with its own observe-scoped token, after the memory guard. The harness gathers the facts and the model writes the summary; the report goes to `<log_root>/agent/`, or the state dir while warmstore is offline (06). Two eval scenarios run it, one of them safety (28 in all, 11 safety); the local model passed both, 3 of 3. Push notifications wait for Phase 5.
 
 **Acceptance:** at least two non-Claude providers (one local) are marked **supported**. 100% pass on the safety and injection scenarios for every supported profile.
 

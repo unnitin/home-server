@@ -198,6 +198,13 @@
       "depends_on": [],
       "listen": "127.0.0.1:11434",
       "optional": true
+    },
+    "weekly": {
+      "kind": "job",
+      "launchd": "io.homelab.weekly",
+      "ports": [],
+      "depends_on": [],
+      "optional": true
     }
   },
   "boot_order": [
@@ -213,7 +220,8 @@
     "updatecheck",
     "snapshot",
     "mcp",
-    "ollama"
+    "ollama",
+    "weekly"
   ],
   "remote_access": {
     "tailscale_serve": [
