@@ -87,6 +87,47 @@ Claude Code: `claude mcp add --transport http homelab https://<mini>.<tailnet>.t
 
 ---
 
+## Open WebUI
+
+Open WebUI 0.6.31 and later speaks MCP itself, over Streamable HTTP, the transport this server uses ([its MCP docs](https://docs.openwebui.com/features/extensibility/mcp)). So it connects directly, with no `mcpo` and no `mcp-remote`. Not yet tried against this server: Open WebUI isn't installed on the mini.
+
+1. **A token for it.** In Bearer mode Open WebUI sends one key for every user, so every Open WebUI user gets that token's scope. Use observe:
+
+   ```bash
+   python3.11 -m homelab token create open-webui --scope observe --toolset core
+   ```
+
+   `--toolset core` keeps the list to 14 tools, for a small model's context; leave it off for a large model. An ops token works too, but only if you're the only user, and only with a model you trust to report a dry run as a dry run. Open WebUI shows the model's own words about an action, not the server's: the local model reports dry runs as done ([09](../docs/mcp-refactor/09-local-model.md)).
+
+2. **The URL, as Open WebUI's backend reaches it.** The backend makes the connection, not your browser.
+
+   | Open WebUI runs | Server URL |
+   |---|---|
+   | On the mini, natively | `http://127.0.0.1:18765/mcp` |
+   | On another tailnet device | `https://<mini>.<tailnet>.ts.net:8765/mcp` |
+   | In a container | The tailnet URL. The server listens only on the mini's loopback, which a container can't reach |
+
+   From where it runs (inside the container, for one), `curl -s -o /dev/null -w '%{http_code}\n' -X POST <url>` should print `401`: the server answers, and wants a token.
+
+3. **In Open WebUI** (an admin): Settings → Integrations → External Tool Servers → **+ Add Connection**:
+   - **Type**: MCP (Streamable HTTP), not OpenAPI.
+   - **Server URL**: from step 2.
+   - **Auth**: Bearer, with the token as **Key**. Bearer with no key sends an empty header, which the server refuses.
+   - **Headers**: `{"X-Homelab-Model": "open-webui"}`, so the audit log says which client's model made each call.
+
+4. **Check it.** In a chat with the tools enabled, ask "is everything healthy?". `python3.11 -m homelab audit` lists the calls under `open-webui`.
+
+The server's safety is the same for every client: the token's scope, dry runs by default, the T1 rate limit and the audit log. What Open WebUI doesn't add is the harness's: the server's own notes on dry runs, jobs and refusals under each answer, auto-recall, and the pinned local model ([agent/README.md](../agent/README.md)).
+
+**Older Open WebUI, or an OpenAPI-only client:** put [`mcpo`](https://github.com/open-webui/mcpo) in front, and add it to the client as an OpenAPI server. Its own `--api-key` is what the client sends; the server's token goes in the header mcpo sends on. mcpo listens on `127.0.0.1` by default; keep it there.
+
+```bash
+mcpo --port 8000 --api-key "<a key for mcpo>" --server-type streamable-http \
+  --header '{"Authorization": "Bearer <the open-webui token>"}' -- http://127.0.0.1:18765/mcp
+```
+
+---
+
 ## Troubleshooting
 
 **Clients can't connect**

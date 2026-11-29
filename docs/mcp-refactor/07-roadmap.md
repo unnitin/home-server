@@ -176,6 +176,7 @@ Each phase ships on its own, keeps every existing LaunchD job working, and ends 
 - About 30 eval scenarios with fixtures, and the compatibility matrix across at least one local and two cloud providers.
 - Headless `weekly_maintenance` LaunchD job with an observe-scoped token.
 - `mcpo` instructions for Open WebUI.
+  - **As built (2026-11-28):** none needed. Open WebUI 0.6.31 and later connects over Streamable HTTP with a Bearer key, so `homelab_mcp/README.md` sets it up directly; `mcpo` stays only for older versions and OpenAPI-only clients. Untried until Open WebUI is installed.
 - Local model per [09](09-local-model.md):
   - an `io.homelab.ollama` LaunchD job (Homebrew `ollama serve`, `127.0.0.1` only)
   - `qwen3.5:9b` pinned by digest
