@@ -354,7 +354,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--verbose", action="store_true", help="every check, not just problems"
     )
     st.set_defaults(fn=cmd_status)
-    tl = top.add_parser("tool", help="run a read-only tool, as the MCP server does")
+    tl = top.add_parser(
+        "tool",
+        help="run a tool as the MCP server does (an action is a dry run unless "
+        "dry_run=false)",
+    )
     tl.add_argument("name", nargs="?")
     tl.add_argument("params", nargs="*", metavar="KEY=VALUE")
     tl.add_argument("--list", action="store_true")

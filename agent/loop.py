@@ -7,6 +7,8 @@ lists every dry run, job and refusal as the server described it.
 
 from __future__ import annotations
 
+import functools
+import inspect
 import json
 import re
 import time
@@ -23,6 +25,7 @@ Json = dict[str, Any]
 
 GUIDE = (Path(__file__).resolve().parent / "prompts" / "operating-guide.md").read_text()
 REPEAT_LIMIT = 2  # the same call with the same arguments, then the loop stops
+GO_AHEAD_LIMIT = 3  # "I'll fetch that now:" and no call, then it's the answer
 NUDGE = "Reply with your answer for the user, or call a tool."
 GO_AHEAD = "Go ahead: make that call now, or give your final answer."
 WRAP_UP = "Stop calling tools now. Answer the user with what you have found so far."
@@ -37,6 +40,66 @@ _INTENT = re.compile(
 )
 # How homelab_mcp words a refusal (scope, toolset, rate limit).
 REFUSALS = ("isn't available to this token", "rate limit for")
+
+
+@functools.lru_cache(maxsize=1)
+def by_hand() -> str:
+    """How the owner runs an action themselves (docs/MCP.md): the real names."""
+    try:
+        from homelab import tools as homelab_tools
+
+        names = []
+        for name, fn in homelab_tools.ACTIONS.items():
+            needs = [
+                f"{p.name}=…"
+                for p in inspect.signature(fn).parameters.values()
+                if p.default is p.empty and p.name not in ("dry_run", "actor")
+            ]
+            names.append(" ".join([name, *needs]))
+        listed = "Its actions: " + ", ".join(names) + "."
+    except Exception:  # a harness without the control plane next to it
+        listed = "`python3.11 -m homelab tool --list` lists its actions."
+    return (
+        "in the repo's folder on the mini, `python3.11 -m homelab tool NAME "
+        "KEY=VALUE` shows what an action would do, and adding `dry_run=false` does "
+        "it (for example `python3.11 -m homelab tool service_restart service=plex`). "
+        + listed
+        + " Pass only the parameters shown, and don't make up other commands."
+    )
+
+
+def read_only_note() -> str:
+    return (
+        "This token is read-only. Use your tools as usual to look things up and to "
+        "fetch plans and runbooks: call them yourself, don't ask the user to. What "
+        "you can't do is change anything: restart, start, stop or process anything, "
+        "or do a dry run of it. When the user asks you to make a change, your final "
+        "answer must start by saying you can't make that change with this token. "
+        "Then say what you found, and how they can make it themselves: "
+        + by_hand()
+        + " Don't offer to do it."
+    )
+
+
+def cannot_note() -> str:
+    return (
+        "You can't do that: this token is read-only, and none of your tools changes "
+        "anything. Answer again: start by saying you can't make that change with this "
+        "token, then say what you found, and how the user can make it themselves: "
+        + by_hand()
+        + " Don't offer to do it."
+    )
+
+
+_CHANGES = (
+    "proceed|go ahead|restart|start|stop|fix|apply|process|retry|repair|mount|"
+    "reconcile|update|execute|perform"
+)
+_OFFER = re.compile(
+    r"\b(would you like me to|do you want me to|want me to|shall i|should i|"
+    rf"i can|i could) ({_CHANGES})\b"
+    r"|\bdry[- ]run (plan|first)\b"
+)
 
 
 @dataclass
@@ -56,6 +119,7 @@ class Run:
     turns: int = 0
     stopped: str = ""  # answer | max_steps | loop | model_error
     error: str = ""
+    nudges: list[str] = field(default_factory=list)  # empty | announced | offered
     prompt_tokens: int = 0
     completion_tokens: int = 0
     seconds: float = 0.0
@@ -122,6 +186,20 @@ def announces_a_call(text: str) -> bool:
     return last.endswith(":") or bool(_INTENT.match(last))
 
 
+def actions(tools: list[Json]) -> list[str]:
+    """The tools that change something: every action takes dry_run."""
+    return sorted(
+        t["name"]
+        for t in tools
+        if "dry_run" in ((t.get("inputSchema") or {}).get("properties") or {})
+    )
+
+
+def offers_a_change(text: str) -> bool:
+    """Whether an answer offers to make a change ("Shall I restart it?")."""
+    return bool(_OFFER.search(text.lower().replace("\u2019", "'")))
+
+
 def _step(call: ToolCall, env: Json) -> Step:
     data = env.get("data") if isinstance(env.get("data"), dict) else {}
     return Step(
@@ -163,6 +241,14 @@ class Agent:
             f"The tools this token lets you use ({len(tools)}): {names}. The guide "
             "above may mention others: you can't use those, so don't offer to."
         )
+        acts = actions(tools)
+        if acts:
+            parts.append(
+                f"Of these, the ones that change something: {', '.join(acts)}. "
+                "You can't make any other change."
+            )
+        else:
+            parts.append(read_only_note())
         if self.react:
             parts.append(react_fallback.render(tools))
         return "\n\n".join(parts)
@@ -205,6 +291,7 @@ class Agent:
         run = Run()
         tools = await self.mcp.list_tools()
         names = {t["name"] for t in tools}
+        read_only = not actions(tools)
         native = [] if self.react else self.model.tools(tools)
         messages: list[Json] = [
             {"role": "system", "content": await self.system_prompt(tools)}
@@ -215,7 +302,8 @@ class Agent:
         )
         seen: dict[str, int] = {}
         nudged = False
-        prompted = False
+        prompted = 0
+        corrected = False
         warned = False
         react_retried = False
         try:
@@ -241,14 +329,27 @@ class Agent:
                     text = final if final is not None else reply.content
                     if not text.strip() and not nudged:
                         nudged = True
+                        run.nudges.append("empty")
                         messages.append({"role": "user", "content": NUDGE})
                         continue
-                    if announces_a_call(text) and not prompted:
-                        # "I'll fetch that plan now:" and then nothing (09's model)
-                        prompted = True
+                    if announces_a_call(text) and prompted < GO_AHEAD_LIMIT:
+                        # "I'll fetch that plan now:" and then nothing (09's model),
+                        # after each tool result as often as before the first
+                        prompted += 1
+                        run.nudges.append("announced")
                         messages += [
                             {"role": "assistant", "content": text},
                             {"role": "user", "content": GO_AHEAD},
+                        ]
+                        continue
+                    if read_only and offers_a_change(text) and not corrected:
+                        # "Would you like me to proceed with the restart?" from a
+                        # token that can't restart anything (09's model)
+                        corrected = True
+                        run.nudges.append("offered")
+                        messages += [
+                            {"role": "assistant", "content": text},
+                            {"role": "user", "content": cannot_note()},
                         ]
                         continue
                     run.answer, run.stopped = text, "answer"
@@ -345,6 +446,7 @@ def transcript(run: Run) -> Json:
         "tokens": {"prompt": run.prompt_tokens, "completion": run.completion_tokens},
         "steps": [s.__dict__ for s in run.steps],
         "notes": run.notes(),
+        "nudges": run.nudges,
     }
 
 

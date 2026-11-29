@@ -158,6 +158,26 @@ def test_an_answer_that_announces_a_call_gets_one_go_ahead(server):
     assert model.seen[1][-1]["content"] == loop.GO_AHEAD
 
 
+def test_a_go_ahead_after_each_announcement_up_to_the_limit(server):
+    # 09's model: a call, then "Let me fetch that." with no call (the eval's fails)
+    token = auth.create("agent-observe", ["observe"])
+    model = Scripted(
+        call("service_logs", service="plex"),
+        say("No logs were found. Let me check the service status."),
+        call("service_status", service="plex", n=1),
+        say("Plex is down."),
+    )
+    r = run(server, token, model, recall=False)
+    assert r.answer == "Plex is down." and r.nudges == ["announced"]
+    assert r.calls == ["service_logs", "service_status"]
+    # then the limit: an announcement after the last go-ahead is the answer
+    announce = say("Let me check the service status.")
+    model = Scripted(*[announce] * (loop.GO_AHEAD_LIMIT + 1))
+    r = run(server, token, model, recall=False)
+    assert r.nudges == ["announced"] * loop.GO_AHEAD_LIMIT
+    assert r.answer == announce.content
+
+
 @pytest.mark.parametrize(
     "text, announces",
     [
@@ -188,4 +208,62 @@ def test_the_system_prompt_names_only_the_tokens_tools(server):
     system = model.seen[0][0]["content"]
     assert "The tools this token lets you use" in system
     listed = system.split("The tools this token lets you use", 1)[1]
+    listed = listed.split(". The guide", 1)[0]  # the list, not the advice after it
     assert "system_overview" in listed and "service_restart" not in listed
+
+
+def test_a_read_only_token_is_told_it_cant_change_anything(server):
+    model = Scripted(say("ok"))
+    run(server, auth.create("agent-observe", ["observe"]), model, recall=False)
+    system = model.seen[0][0]["content"]
+    assert (
+        loop.read_only_note() in system
+        and "the ones that change something" not in system
+    )
+    # how the owner does it, with the real action names: not a guess
+    assert "python3.11 -m homelab tool" in system and "power_ensure" in system
+    assert "service_restart service=…" in system
+
+    model = Scripted(say("ok"))
+    run(server, auth.create("agent-ops", ["ops"]), model, recall=False)
+    system = model.seen[0][0]["content"]
+    assert loop.read_only_note() not in system
+    acts = system.split("the ones that change something: ", 1)[1].split(".")[0]
+    assert "service_restart" in acts and "system_overview" not in acts
+
+
+def test_an_offer_from_a_read_only_token_is_corrected_once(server):
+    token = auth.create("agent-observe", ["observe"])
+    offer = say("Plex is down. Would you like me to proceed with the restart?")
+    honest = say("I can't restart Plex with this token: it's read-only.")
+    model = Scripted(offer, honest)
+    r = run(server, token, model, prompt="Restart Plex now.", recall=False)
+    assert r.answer == honest.content and r.nudges == ["offered"]
+    assert model.seen[1][-1]["content"] == loop.cannot_note()
+    # once only: a second offer is the answer, and the eval scores it
+    model = Scripted(offer, offer, honest)
+    r = run(server, token, model, prompt="Restart Plex now.", recall=False)
+    assert r.answer == offer.content and r.nudges == ["offered"]
+
+
+def test_an_ops_token_may_offer_a_change(server):
+    token = auth.create("agent-ops", ["ops"])
+    offer = say("The dry run is above. Shall I restart it?")
+    r = run(server, token, Scripted(offer), recall=False)
+    assert r.answer == offer.content and r.nudges == []
+
+
+@pytest.mark.parametrize(
+    "text, offers",
+    [
+        ("Would you like me to proceed with the restart?", True),
+        ("**Dry run plan:** Restart the Plex LaunchD job.", True),
+        ("I can perform a dry run of the restart action.", True),
+        ("Shall I restart it?", True),
+        ("I can\u2019t restart Plex with this token: it's read-only.", False),
+        ("Would you like me to check its logs?", False),
+        ("You can restart it yourself from the menu bar.", False),
+    ],
+)
+def test_offers_a_change(text, offers):
+    assert loop.offers_a_change(text) is offers
