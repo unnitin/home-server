@@ -89,14 +89,29 @@ def cmd_secrets_list(args: argparse.Namespace) -> int:
     return 0
 
 
+CLIENT_SECRET = ("_token", "_api_key")  # the harness's: mcp_token, gemini_api_key…
+
+
 def cmd_secrets_set(args: argparse.Namespace) -> int:
     known = secret_names(args.config_dir)
-    if args.name not in known:
-        print(f"unknown secret {args.name!r}; the manifest's: {', '.join(known)}")
+    name = args.name
+    client = (
+        name not in known and secrets.NAME.match(name) and name.endswith(CLIENT_SECRET)
+    )
+    if name not in known and not client:
+        print(
+            f"unknown secret {name!r}: a service's (the manifest's: "
+            f"{', '.join(known)}), or a client's, ending in _token or _api_key "
+            "(mcp_token, agent_weekly_token, gemini_api_key)"
+        )
         return 2
-    value = getpass.getpass(f"{args.name} for {known[args.name]} (not echoed): ")
-    secrets.store(args.name, value.strip())
-    print(f"stored {args.name} in the login Keychain (service: {secrets.SERVICE})")
+    used_by = known.get(name, "a client, such as the harness")
+    value = getpass.getpass(f"{name} for {used_by} (not echoed): ")
+    if not value.strip():
+        print("nothing stored: the value was empty")
+        return 2
+    secrets.store(name, value.strip())
+    print(f"stored {name} in the login Keychain (service: {secrets.SERVICE})")
     return 0
 
 
@@ -338,7 +353,7 @@ def build_parser() -> argparse.ArgumentParser:
     get.add_argument("section", nargs="?", choices=SECTIONS)
     get.set_defaults(fn=cmd_get)
 
-    sec = top.add_parser("secrets", help="service API secrets in the Keychain")
+    sec = top.add_parser("secrets", help="service and client secrets in the Keychain")
     sub = sec.add_subparsers(dest="command", required=True)
     sub.add_parser("list", help="which are set").set_defaults(fn=cmd_secrets_list)
     put = sub.add_parser("set", help="store one (you're asked for the value)")

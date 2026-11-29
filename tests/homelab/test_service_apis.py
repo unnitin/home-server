@@ -106,6 +106,39 @@ def test_secrets_list_names_the_manifests_secrets_and_never_values(capsys):
 
 def test_secrets_set_refuses_an_unknown_name(capsys):
     assert cli.main(["secrets", "set", "nope"]) == 2
+    assert "ending in _token or _api_key" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "name", ["plex_token", "mcp_token", "agent_weekly_token", "gemini_api_key"]
+)
+def test_secrets_set_takes_a_services_or_a_clients_secret(monkeypatch, name):
+    # the harness's names (agent/profiles.toml, agent/tasks.py) aren't the
+    # manifest's: they were refused until 2026-11-28
+    stored = {}
+    monkeypatch.setattr(cli.getpass, "getpass", lambda prompt: " hlk_value \n")
+    monkeypatch.setattr(secrets, "store", lambda n, v: stored.update({n: v}))
+    assert cli.main(["secrets", "set", name]) == 0
+    assert stored == {name: "hlk_value"}
+
+
+def test_secrets_set_stores_nothing_empty(monkeypatch):
+    monkeypatch.setattr(cli.getpass, "getpass", lambda prompt: "  ")
+    monkeypatch.setattr(secrets, "store", lambda n, v: pytest.fail("stored"))
+    assert cli.main(["secrets", "set", "mcp_token"]) == 2
+
+
+def test_every_secret_the_harness_names_can_be_set():
+    from agent import profiles, tasks
+
+    data = profiles.load_all()
+    names = {data["defaults"]["token"]} | {t.token for t in tasks.TASKS.values()}
+    for name in profiles.names(data):  # a cloud profile has no model until set
+        p = profiles.get(name, server="http://unused/mcp", model="any")
+        names |= {p.token, p.api_key} - {""}
+    names |= {v["api_key"] for v in profiles.PROVIDERS.values() if v.get("api_key")}
+    for name in names:
+        assert secrets.NAME.match(name) and name.endswith(cli.CLIENT_SECRET), name
 
 
 # --- the shared client ----------------------------------------------------------------
