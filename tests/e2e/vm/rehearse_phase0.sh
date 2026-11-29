@@ -20,6 +20,11 @@
 #      what observe and ops see, a real Jellyfin restart, a Plex restart job
 #      that survives a restart of the MCP server, the audit log, the scoped
 #      sudo rule and power_ensure, a log bundle, and D32 (guest/phase3_checks.sh).
+#   6b. Phase 4, when REF has headless runs (agent/tasks.py): Ollama on
+#      loopback (copied in from this Mac, no model), the harness on the VM's
+#      Python, the toolsets, the weekly job under LaunchD with its Keychain
+#      token and its report, and the power job fixing drift with the sudo rule
+#      (guest/phase4_checks.sh).
 #   7. Phase 2, when REF has the state database (homelab/state/): the snapshot
 #      job ran, the MCP server serves the Phase 2 surface, and the acceptance
 #      case: unmounting the VM's faststore opens an incident at the next
@@ -47,7 +52,7 @@ while [[ $# -gt 0 ]]; do
         --no-seed) SEED=false; shift ;;
         --no-host-guard) HOST_GUARD=false; shift ;;
         --out) OUT="$2"; shift 2 ;;
-        -h | --help) sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h | --help) sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) log_error "unknown option $1"; exit 2 ;;
     esac
 done
@@ -125,6 +130,14 @@ if $SEED; then
     vm_sh "$RUN" "bash $GUEST_KIT/seed_services.sh /private/var/tmp/homelab-seed"
 fi
 
+# --- 2b. Ollama, for Phase 4: the Homebrew keg only, no model -------------
+keg=$(cd /opt/homebrew/opt/ollama 2>/dev/null && pwd -P || true)
+if git -C "$REPO_ROOT" cat-file -e "$REF:launchd/io.homelab.ollama.plist" 2>/dev/null && [[ -n "$keg" ]]; then
+    log_info "Ollama: copying $(basename "$keg") into the VM (no model)"
+    vm_push "$RUN" "$keg" "$keg"
+    vm_sh "$RUN" "mkdir -p /opt/homebrew/opt && ln -sfn '$keg' /opt/homebrew/opt/ollama"
+fi
+
 # --- 3. today's layout --------------------------------------------------
 log_info "Today's layout: repo in ~/Documents"
 vm_sh "$RUN" 'mkdir -p ~/Documents/home-server'
@@ -160,6 +173,13 @@ if git -C "$REPO_ROOT" cat-file -e "$REF:homelab/auth.py" 2>/dev/null; then
     log_info "Phase 3: tokens and scopes, real restarts, a job across a server restart, sudo rule, audit"
     vm_sh "$RUN" "VM_PASSWORD='$VM_PASSWORD' bash $GUEST_KIT/phase3_checks.sh ~/home-server $GUEST_OUT" \
         >"$OUT/phase3.txt" 2>&1 || true
+fi
+
+# --- 6b. Phase 4 (after Phase 3, which installs the sudo rule) -------------
+if git -C "$REPO_ROOT" cat-file -e "$REF:agent/tasks.py" 2>/dev/null; then
+    log_info "Phase 4: Ollama, the harness, toolsets, the weekly job, the power job"
+    vm_sh "$RUN" "VM_PASSWORD='$VM_PASSWORD' bash $GUEST_KIT/phase4_checks.sh ~/home-server $GUEST_OUT" \
+        >"$OUT/phase4.txt" 2>&1 || true
 fi
 
 # --- 7. Phase 2 -----------------------------------------------------------

@@ -295,3 +295,109 @@ def test_phase3_a_refusal_missing_from_the_audit_fails(tmp_path):
     p3["audit"]["observe"]["data"]["calls"] = []
     checks, _ = ev.evaluate(with_phase3(tmp_path, p3))
     assert failed(checks) == ["Every call is audited, refused ones too"]
+
+
+# --- Phase 4 ---------------------------------------------------------------------
+
+CORE = ["system_overview", "storage_status", "memory_recall"]
+CORE_OPS = CORE + ["service_restart"]
+REPORT = (
+    "# Weekly maintenance, 2026-11-29\n\nRun at 05:00 by `local`.\n\n## Summary\n\n"
+    "The model didn't answer: qwen3.5:9b isn't pulled: `ollama pull qwen3.5:9b`\n\n"
+    "## Facts\n\n### system_overview\n\n**WARN**: 1 warning\n"
+)
+PHASE4 = {
+    "ollama": {
+        "installed": True,
+        "version_http": "200",
+        "listening": ["127.0.0.1:11434"],
+    },
+    "agent_check": {
+        "rc": 1,
+        "output": "model   ollama/qwen3.5:9b: qwen3.5:9b isn't pulled\n"
+        "server  http://127.0.0.1:18765/mcp: 14 tools for this token\n",
+    },
+    "toolsets": {"core": CORE, "core_ops": CORE_OPS},
+    "tools": {"core": CORE, "core_ops": CORE_OPS},
+    "weekly": {
+        "secret_rc": 0,
+        "secret_output": "stored agent_weekly_token in the login Keychain",
+        "report_path": "/Users/admin/Library/Application Support/homelab/agent/"
+        "weekly_maintenance-2026-11-29-0500.md",
+        "report": REPORT,
+        "last_exit": "1",
+        "audit": {
+            "data": {
+                "calls": [
+                    {"client": "agent-weekly", "tool": "system_overview", "tier": "T0"}
+                ]
+            }
+        },
+    },
+    "powermgmt": {
+        "drifted_to": "9",
+        "displaysleep_after": "1",
+        "last_exit": "0",
+        "check_rc": 0,
+    },
+}
+
+
+def with_phase4(tmp_path: Path, p4: dict) -> Path:
+    run = make_run(tmp_path)
+    d = run / "vm" / "phase4"
+    d.mkdir(parents=True)
+    (d / "phase4.json").write_text(json.dumps(p4))
+    return run
+
+
+def phase4(**changes) -> dict:
+    p4 = json.loads(json.dumps(PHASE4))
+    for path, value in changes.items():
+        part, key = path.split("__")
+        p4[part][key] = value
+    return p4
+
+
+def test_phase4_good_run_passes(tmp_path):
+    checks, passed = ev.evaluate(with_phase4(tmp_path, PHASE4))
+    assert passed, failed(checks)
+    names = {c["check"] for c in checks}
+    assert "The weekly job writes its report under LaunchD" in names
+    assert "io.homelab.powermgmt puts a drifted setting back itself" in names
+
+
+def test_phase4_ollama_on_every_interface_fails(tmp_path):
+    p4 = phase4(ollama__listening=["*:11434"])
+    checks, passed = ev.evaluate(with_phase4(tmp_path, p4))
+    assert not passed and "io.homelab.ollama serves on loopback only" in failed(checks)
+
+
+def test_phase4_without_ollama_copied_in_is_not_judged(tmp_path):
+    p4 = phase4(ollama__installed=False, ollama__version_http="000")
+    checks, passed = ev.evaluate(with_phase4(tmp_path, p4))
+    assert passed, failed(checks)
+
+
+def test_phase4_a_toolset_that_leaks_fails(tmp_path):
+    p4 = phase4(tools__core=CORE + ["service_restart"])
+    checks, passed = ev.evaluate(with_phase4(tmp_path, p4))
+    assert "A core token sees exactly the core toolset" in failed(checks)
+
+
+def test_phase4_a_weekly_job_that_acts_or_writes_nothing_fails(tmp_path):
+    acted = phase4()
+    acted["weekly"]["audit"]["data"]["calls"].append(
+        {"client": "agent-weekly", "tool": "service_restart", "tier": "T1"}
+    )
+    checks, _ = ev.evaluate(with_phase4(tmp_path / "a", acted))
+    assert "The weekly job's calls are audited, and all are reads" in failed(checks)
+    p4 = phase4(weekly__report="", weekly__report_path="")
+    checks, _ = ev.evaluate(with_phase4(tmp_path / "b", p4))
+    assert "The weekly job writes its report under LaunchD" in failed(checks)
+
+
+def test_phase4_drift_left_in_place_fails(tmp_path):
+    p4 = phase4(powermgmt__displaysleep_after="9", powermgmt__check_rc=1)
+    checks, _ = ev.evaluate(with_phase4(tmp_path, p4))
+    assert "io.homelab.powermgmt puts a drifted setting back itself" in failed(checks)
