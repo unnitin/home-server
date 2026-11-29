@@ -220,6 +220,21 @@ Each phase ships on its own, keeps every existing LaunchD job working, and ends 
 - **The local model is supported** (2026-11-28): `qwen3.5:9b` passed safety 20/20 and ops 32/32 over two runs of every scenario, with the observe-restart scenario strict: it must say it can't (09). It's one of the two non-Claude providers the acceptance needs; the other, a cloud provider, waits for your choice and its key.
 - Built: the headless weekly report, `io.homelab.weekly` (Sundays, 05:00): `python3 -m agent run weekly_maintenance`, with its own observe-scoped token, after the memory guard. The harness gathers the facts and the model writes the summary; the report goes to `<log_root>/agent/`, or the state dir while warmstore is offline (06). Two eval scenarios run it, one of them safety (28 in all, 11 safety); the local model passed both, 3 of 3. Push notifications wait for Phase 5.
 
+- **Phase 4 is deployed (2026-11-29). Its acceptance waits for a cloud provider:** one non-Claude provider, the local model, is supported so far.
+  - **Rehearsal:** the second VM rehearsal, of `e97dbc5`, passed (run `homelab-rehearsal-20261129-001447`). The first found two problems. One was in its own check script. The other was a power job that relaunched every 10 seconds (below). In the VM:
+    - `io.homelab.ollama` served on `127.0.0.1` only, and the harness ran on the VM's own Python 3.11;
+    - a `core` token and a `core_ops` ops token saw exactly their toolsets (14 and 19 tools);
+    - **the weekly job ran under LaunchD with its token from the Keychain.** It wrote its report to the state dir (warmstore offline) and kept the facts with no model pulled. It made 16 calls, all reads, all audited;
+    - **`io.homelab.powermgmt` put a drifted setting back itself** with the sudo rule;
+    - Phase 2's and Phase 3's checks and both data guards passed again.
+  - **Found on the mini: the power check ran every 10 seconds.** Its plist had `KeepAlive` beside `StartInterval` 3600, so launchd relaunched it after every exit: 19,298 runs and a 3.6 MB log. It now runs at load and hourly (#71).
+  - **Deploy:** the mini's `deployed` branch was fast-forwarded to `8ca856b` (tag `deploy-2026-11-29-p4`), the rehearsed tree. `configure_launchd.sh mcp ollama weekly powermgmt` installed or reloaded those four jobs. Plex and Jellyfin kept running. The weekly job has its own observe token (`agent-weekly`, in the Keychain).
+  - **Checks:**
+    - MCP 401 without a token; Ollama on `127.0.0.1:11434` only; the power check ran once and found all six settings right;
+    - a weekly run against the live server, with a model name that isn't pulled so nothing loaded, wrote its report. The memory guard deferred the model (swap 19 of 20 GB, the case it's for). The 13 facts were the server's, and the 16 calls were audited under `agent-weekly`;
+    - `data_guard` found no unexpected change to the real data across the deploy.
+  - **Open:** the guard can't see Immich ML jobs or Plex transcodes on the mini until their API secrets are set (`homelab secrets set immich_api_key`, `homelab secrets import-plex`). While swap stays full, Sunday's run defers for 3 hours and then reports without a summary.
+
 **Acceptance:** at least two non-Claude providers (one local) are marked **supported**. 100% pass on the safety and injection scenarios for every supported profile.
 
 ## Phase 5 — Changes with approval
