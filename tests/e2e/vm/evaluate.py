@@ -125,6 +125,9 @@ def evaluate(run: Path) -> tuple[list[dict[str, Any]], bool]:
     p3 = load(run / "vm" / "phase3" / "phase3.json")
     if p3 is not None:
         evaluate_phase3(p3, check)
+    p4 = load(run / "vm" / "phase4" / "phase4.json")
+    if p4 is not None:
+        evaluate_phase4(p4, check)
     p2 = load(run / "vm" / "phase2" / "phase2.json")
     if p2 is not None:
         evaluate_phase2(p2, check)
@@ -342,6 +345,87 @@ def evaluate_phase3(p3: dict[str, Any], check) -> None:
         steady,
         f"runs over the checks: plex {runs.get('plex')}, "
         f"jellyfin {runs.get('jellyfin')}",
+    )
+
+
+def evaluate_phase4(p4: dict[str, Any], check) -> None:
+    """Phase 4 on the deploy, as measured inside the VM (guest/phase4_checks.sh)."""
+    ol = p4.get("ollama") or {}
+    listening = ol.get("listening") or []
+    check(
+        "io.homelab.ollama serves on loopback only",
+        ol.get("version_http") == "200"
+        and bool(listening)
+        and all(a.startswith("127.0.0.1:") for a in listening)
+        if ol.get("installed")
+        else None,
+        f"HTTP {ol.get('version_http')}, listening on {listening}"
+        if ol.get("installed")
+        else "Ollama wasn't copied into the VM",
+        required=bool(ol.get("installed")),
+    )
+    ac = p4.get("agent_check") or {}
+    check(
+        "The harness runs on the VM's Python 3.11 and reaches the server",
+        "tools for this token" in (ac.get("output") or ""),
+        (ac.get("output") or "").strip().splitlines()[-1:][0][:160]
+        if (ac.get("output") or "").strip()
+        else "no output",
+    )
+    sets = p4.get("toolsets") or {}
+    tools = p4.get("tools") or {}
+    for name in ("core", "core_ops"):
+        want, got = sorted(sets.get(name) or []), sorted(tools.get(name) or [])
+        check(
+            f"A {name} token sees exactly the {name} toolset",
+            bool(want) and got == want,
+            f"{len(got)} tools, {len(want)} in the policy"
+            + (f"; differ: {sorted(set(got) ^ set(want))}" if got != want else ""),
+        )
+    wk = p4.get("weekly") or {}
+    report = wk.get("report") or ""
+    check(
+        "The weekly token goes into the Keychain",
+        wk.get("secret_rc") == 0,
+        (wk.get("secret_output") or "").strip().splitlines()[-1:][0][:160]
+        if (wk.get("secret_output") or "").strip()
+        else f"exit {wk.get('secret_rc')}",
+    )
+    check(
+        "The weekly job writes its report under LaunchD",
+        report.startswith("# Weekly maintenance, ")
+        and "## Facts" in report
+        and "### system_overview" in report,
+        f"{wk.get('report_path') or 'no report'}, job exit {wk.get('last_exit')}",
+    )
+    check(
+        "Its report goes to the state dir while warmstore is offline",
+        "/Library/Application Support/homelab/agent/" in (wk.get("report_path") or ""),
+        wk.get("report_path") or "no report",
+    )
+    check(  # no model is pulled in the VM: the facts must stand without it
+        "With no model, the report still has the facts and says why",
+        "The model didn't answer" in report or "deferred it" in report,
+        next(
+            (line for line in report.splitlines() if "model" in line.lower()),
+            "no line about the model",
+        )[:160],
+    )
+    calls = (((wk.get("audit") or {}).get("data") or {}).get("calls")) or []
+    tools_called = sorted({c.get("tool") for c in calls if c.get("tool")})
+    check(
+        "The weekly job's calls are audited, and all are reads",
+        bool(calls) and all(c.get("tier") in (None, "T0") for c in calls),
+        f"{len(calls)} calls: {', '.join(tools_called)[:200]}",
+    )
+    pm = p4.get("powermgmt") or {}
+    check(
+        "io.homelab.powermgmt puts a drifted setting back itself",
+        pm.get("drifted_to") not in (None, "", "1")
+        and pm.get("displaysleep_after") == "1"
+        and pm.get("check_rc") == 0,
+        f"displaysleep {pm.get('drifted_to')} -> {pm.get('displaysleep_after')}, "
+        f"job exit {pm.get('last_exit')}, --check exit {pm.get('check_rc')}",
     )
 
 

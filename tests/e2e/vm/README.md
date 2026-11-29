@@ -103,6 +103,7 @@ after the move, followed by a power cycle. `evaluate.py` then checks:
 | Mini's real data | `data_guard` finds no change during the run |
 | Phase 2 (`guest/phase2_checks.sh`) | the snapshot job ran; unmounting faststore opens an incident and remounting resolves it; history answers |
 | Phase 3 (`guest/phase3_checks.sh`) | 401 without a token; observe sees no T1 tool and can't call one; ops actions default to a dry run; `service_restart` restarts Jellyfin (new PID, healthy); a Plex restart job survives `kickstart -k` of the MCP server; every call is audited; the sudo rule installs and allows only the profile's `pmset` commands; `power_ensure` fixes a drifted setting; `logs_collect` builds a bundle; the Plex and Jellyfin jobs don't relaunch (D32) |
+| Phase 4 (`guest/phase4_checks.sh`) | `io.homelab.ollama` serves on `127.0.0.1` only (Ollama is copied in from this Mac, with no model); the harness runs on the VM's Python 3.11 and reaches the server; a `core` token and a `core_ops` ops token see exactly their toolsets; the weekly job runs under LaunchD with its token from the Keychain, writes its report to the state dir (warmstore is offline), keeps the facts without a model, and makes only read calls, all audited; `io.homelab.powermgmt` puts a drifted setting back itself with the sudo rule |
 
 `io.homelab.colima` and `io.homelab.compose.immich` can't pass in a VM, because
 macOS VMs can't run nested VMs and so have no Docker. `io.homelab.media.watcher`

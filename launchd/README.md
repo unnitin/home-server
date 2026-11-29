@@ -80,10 +80,10 @@ Monitors and maintains Mac mini power settings for 24/7 server operation.
 **Purpose**: Ensures consistent power settings for headless server operation
 
 **Features**:
-- Runs `ensure_power_settings.sh` every hour
-- Automatically restores server-optimized power settings
+- Runs `ensure_power_settings.sh` at load and every hour (no KeepAlive: until 2026-11-29 it relaunched after every exit, every 10 seconds)
+- Puts a drifted setting back itself through the scoped sudo rule (`sudo scripts/core/install_sudoers.sh`, exact `pmset` commands only); without the rule it reports the drift and exits 1
 - Prevents sleep settings from reverting after system updates
-- Logs power management activities to `/Volumes/warmstore/logs/powermgmt/powermgmt.out`
+- Logs to `/tmp/homelab-powermgmt.out` and `.err`
 
 ---
 

@@ -9,6 +9,8 @@
       poll job_status until the job finishes
   mcp_actions.py audit URL TOKEN CLIENT
       audit_recent for one client (token name)
+  mcp_actions.py tools URL TOKEN
+      the tool names the token sees
 """
 
 import asyncio
@@ -110,6 +112,12 @@ async def main(argv):
             "audit_recent",
             {"limit": 100, "since": "1d", "client": argv[4]},
         )
+    if mode == "tools":
+
+        async def names(s):
+            return sorted(t.name for t in (await s.list_tools()).tools)
+
+        return {"tools": await session(url, argv[3], names)}
     raise SystemExit(f"unknown mode {mode}")
 
 
