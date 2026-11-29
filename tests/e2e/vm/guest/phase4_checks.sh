@@ -20,6 +20,7 @@ set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=assert_vm.sh
 source "$HERE/assert_vm.sh" || exit 3
+set +e  # assert_vm.sh sets -e; these checks record exit codes, and go on
 
 REPO="${1:?usage: phase4_checks.sh REPO OUT_DIR}"
 OUT="${2:?usage: phase4_checks.sh REPO OUT_DIR}/phase4"

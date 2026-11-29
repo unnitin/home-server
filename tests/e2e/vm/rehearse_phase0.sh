@@ -138,6 +138,11 @@ if git -C "$REPO_ROOT" cat-file -e "$REF:launchd/io.homelab.ollama.plist" 2>/dev
     vm_sh "$RUN" "mkdir -p /opt/homebrew/opt && ln -sfn '$keg' /opt/homebrew/opt/ollama"
 fi
 
+# The golden image has powernap on; the mini has it off. Match the mini, so the
+# power job finds what it would find there.
+printf '%s\n' "$VM_PASSWORD" |
+    tart_exec 60 -i "$RUN" /usr/bin/sudo -S -p '' /usr/bin/pmset -a powernap 0 || true
+
 # --- 3. today's layout --------------------------------------------------
 log_info "Today's layout: repo in ~/Documents"
 vm_sh "$RUN" 'mkdir -p ~/Documents/home-server'

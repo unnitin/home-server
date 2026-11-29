@@ -10,14 +10,13 @@
         <string>__REPO__/scripts/core/ensure_power_settings.sh</string>
     </array>
 
+    <!-- At load, then hourly. No KeepAlive: it relaunched the check after every
+         exit, every 10 seconds (19,298 runs on the mini by 2026-11-29). -->
     <key>RunAtLoad</key>
     <true/>
 
     <key>StartInterval</key>
     <integer>3600</integer>
-
-    <key>KeepAlive</key>
-    <true/>
 
     <key>StandardOutPath</key>
     <string>/tmp/homelab-powermgmt.out</string>
