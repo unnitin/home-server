@@ -5,9 +5,9 @@
 ```
 ┌──────────────────────────────────────────────────────────────────────────┐
 │ Clients (any LLM)                                                        │
-│  agent/ CLI (LiteLLM → Ollama | OpenAI | Gemini | Anthropic | Bedrock…)  │
+│  agent/ CLI (httpx → Ollama | OpenAI | Gemini | Anthropic | OpenRouter…) │
 │  Claude Desktop / Cursor / Goose / LM Studio (native MCP)                │
-│  Open WebUI / LibreChat (via mcpo → OpenAPI)                             │
+│  Open WebUI ≥0.6.31 (native MCP) · older ones, LibreChat (via mcpo)      │
 └───────────────┬──────────────────────────────────────────────────────────┘
                 │ https://<mini>.<tailnet>.ts.net:8765/mcp  (tailscale serve: tailnet only)
                 │ → 127.0.0.1:18765 on the mini · or stdio when running on the mini itself

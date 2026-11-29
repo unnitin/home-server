@@ -187,7 +187,7 @@ scripts/automation/configure_launchd.sh
 scripts/infrastructure/apply_tailscale_serve.sh
 ```
 
-Every client needs a token (`python3 -m homelab token create NAME --scope ops`, printed once). How to give one to Claude Desktop (through `mcp-remote`) or Claude Code is in [homelab_mcp/README.md](../homelab_mcp/README.md#tokens).
+Every client needs a token (`python3 -m homelab token create NAME --scope ops`, printed once). How to give one to Claude Desktop (through `mcp-remote`), Claude Code or Open WebUI is in [homelab_mcp/README.md](../homelab_mcp/README.md#tokens).
 
 ---
 

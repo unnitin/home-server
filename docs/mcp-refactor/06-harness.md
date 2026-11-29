@@ -2,7 +2,7 @@
 
 ## Two ways in, same server
 
-1. **Off-the-shelf MCP clients (zero code):** Claude Desktop, Cursor, Goose, LM Studio and others connect to `https://<mini>.<tailnet>.ts.net:8765/mcp` from any tailnet device, with a bearer token. For OpenAPI-only clients (Open WebUI, custom GPTs), run `mcpo` in front of the server so tools appear as REST endpoints. Server-side policy applies the same either way.
+1. **Off-the-shelf MCP clients (zero code):** Claude Desktop, Cursor, Goose, LM Studio and others connect to `https://<mini>.<tailnet>.ts.net:8765/mcp` from any tailnet device, with a bearer token. Open WebUI (0.6.31 and later) connects directly too, over Streamable HTTP. For OpenAPI-only clients (custom GPTs, older Open WebUI), run `mcpo` in front of the server so tools appear as REST endpoints. Server-side policy applies the same either way.
 2. **`agent/`, our own thin harness:** for the things generic clients don't do. That means approval interception, auto-recall, per-model toolsets and context budgeting, a fallback for models without native tool calling, scheduled headless runs, and an eval suite that proves which models actually work.
 
 **Recommendation:** build `agent/` as roughly 600 lines on **LiteLLM** (one `completion()` API across Anthropic, OpenAI, Gemini, Bedrock, Ollama, LM Studio and vLLM) plus the **official `mcp` Python client SDK**. Owning the loop keeps behavior consistent across models. If you'd rather not own a loop, Pydantic AI covers most of this (multi-provider, MCP client, deferred tool approval) at the cost of a fast-moving dependency.

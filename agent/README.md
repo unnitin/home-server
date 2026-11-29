@@ -20,7 +20,7 @@ python3 -m agent run weekly_maintenance         # the Sunday report (io.homelab.
    python3 -m homelab secrets set mcp_token                        # paste it
    ```
 
-   Off the mini, set `HOMELAB_SECRET_MCP_TOKEN` instead. A token with `--toolset core` sees 12 tools, which suits a small context.
+   Off the mini, set `HOMELAB_SECRET_MCP_TOKEN` instead. A token with `--toolset core` sees 14 tools, which suits a small context.
 
 2. **A model.**
    - `local`: Ollama on the mini with `qwen3.5:9b` pulled. The harness refuses a build whose digest isn't the pinned one (`digest` in `profiles.toml`): a new build is a new model until the evals pass it. `--allow-unpinned` overrides.
