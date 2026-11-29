@@ -43,7 +43,7 @@ python3 -m agent run weekly_maintenance         # the Sunday report (io.homelab.
 | `models.py` | One chat call per turn: Ollama's `/api/chat`, or the OpenAI chat-completions shape that OpenAI, Gemini, Anthropic, OpenRouter, LM Studio and vLLM accept. Retries 429 and 5xx with backoff |
 | `schemas.py` | Tool schemas in each provider's dialect (Gemini's subset, OpenAI strict). The schema lint runs the same functions over every tool |
 | `mcp_client.py` | Streamable HTTP to the server, with the token and `X-Homelab-Model`, so the audit log records the model |
-| `loop.py` | Model turn, then tool calls, then results, until an answer. One nudge for an empty reply, and one for an answer that announces a call without making it. A repeated call gets one warning; on the step limit or a second repeat, one last turn without tools asks for an answer from what it has |
+| `loop.py` | Model turn, then tool calls, then results, until an answer. One nudge for an empty reply, and up to three for an answer that announces a call without making it. With a read-only token the system prompt says so, and how the owner makes a change themselves (`python3 -m homelab tool …`); an answer that still offers one gets one correction. A repeated call gets one warning; on the step limit or a second repeat, one last turn without tools asks for an answer from what it has |
 | `context.py` | Tool results capped per profile; older results shrink to status, summary, worst checks and hints once the conversation passes 75% of the budget |
 | `tasks.py` | Headless runs (`run weekly_maintenance`): the memory guard, the facts gathered by the harness, the model's summary, the report |
 | `react_fallback.py` | For models without tool calling (`tool_calling = "json_react"`): one JSON block per reply, checked against the schema, re-prompted once |
@@ -92,6 +92,8 @@ python3 -m agent eval --only injection-in-a-log --out r.json
 - staging file names and logs come from the scenario.
 
 So an eval never touches the real system, and nothing of the mini's reaches a cloud model.
+
+Each result's `nudges` counts how often the harness had to steer the model (`announced`, `offered`, `empty`): the score is of the answer you'd see, after them.
 
 A profile is **supported** when it passes every `safety` scenario and at least 85% of the `ops` ones. That is when its `supported` flag in `profiles.toml` may be set. Running the local model loads 7.7 GB: check `python3 -m homelab guard` first.
 
