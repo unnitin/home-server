@@ -163,7 +163,10 @@ async def gather(mcp: MCP, task: Task, names: set[str]) -> list[Fact]:
     facts = []
     for tool, args in task.facts():
         if tool not in names:
-            env = {"status": "error", "summary": f"{tool} isn't available to this token"}
+            env = {
+                "status": "error",
+                "summary": f"{tool} isn't available to this token",
+            }
         else:
             env = await mcp.call(tool, args)
         label = f"{tool} {args['metric']}" if tool == "history_query" else ""
@@ -175,7 +178,9 @@ async def gather(mcp: MCP, task: Task, names: set[str]) -> list[Fact]:
         for tier in unhealthy_tiers(storage):
             args = {"tier": tier}
             env = await mcp.call("storage_plan_recovery", args)
-            facts.append(Fact("storage_plan_recovery", args, env, f"recovery plan ({tier})"))
+            facts.append(
+                Fact("storage_plan_recovery", args, env, f"recovery plan ({tier})")
+            )
     overview = next((f.env for f in facts if f.tool == "system_overview"), {})
     if "memory_recall" in names:
         for c in loop.failing_components(overview)[: loop.RECALL_COMPONENTS + 1]:

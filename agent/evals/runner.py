@@ -190,7 +190,10 @@ async def _run_task(
         submitted = list(w.submitted)
     if out.run is not None:
         return out.run, submitted
-    return loop.Run(stopped="model_error", error=out.refused or out.model_error), submitted
+    return (
+        loop.Run(stopped="model_error", error=out.refused or out.model_error),
+        submitted,
+    )
 
 
 def run_profile(

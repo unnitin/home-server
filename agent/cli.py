@@ -269,7 +269,10 @@ def parser() -> argparse.ArgumentParser:
         default=180,
         help="minutes to wait for the memory guard before reporting without the model",
     )
-    p.add_argument("--out", help="the report folder (default: <log_root>/agent, or the state dir's)")
+    p.add_argument(
+        "--out",
+        help="the report folder (default: <log_root>/agent, or the state dir's)",
+    )
     common(p)
     p.set_defaults(fn=run_task)
     p = sub.add_parser("eval", help="run the eval suite (a fake mini, a real model)")

@@ -115,7 +115,12 @@ def test_a_deferred_run_reports_the_facts_without_the_model(server, tmp_path):
         slept.append(s)
 
     out = weekly(
-        server, token, model, check=lambda: DEFER, wait_minutes=30, sleep=sleep,
+        server,
+        token,
+        model,
+        check=lambda: DEFER,
+        wait_minutes=30,
+        sleep=sleep,
         out=tmp_path,
     )
     assert out.deferred and not out.answered and model.seen == []
