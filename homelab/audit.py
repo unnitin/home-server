@@ -46,6 +46,11 @@ def _log_tier_mounted(m: config.Manifest) -> Optional[Path]:
     return None
 
 
+def mounted_log_root() -> Optional[Path]:
+    """The manifest's log_root, or None while its tier isn't mounted."""
+    return _log_tier_mounted(config.load())
+
+
 def mirror_path() -> Optional[Path]:
     override = os.environ.get("HOMELAB_AUDIT_JSONL")
     if override:

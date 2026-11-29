@@ -1,16 +1,18 @@
-"""`python3 -m agent ask|chat|check|profiles`: the harness from a terminal."""
+"""`python3 -m agent ask|chat|check|run|eval|profiles`: the harness from a terminal."""
 
 from __future__ import annotations
 
 import argparse
 import asyncio
+import dataclasses
 import json
 import sys
+from pathlib import Path
 from typing import Any, Optional
 
 import httpx
 
-from agent import loop, profiles
+from agent import loop, profiles, tasks
 from agent.mcp_client import MCP, MCPError
 from agent.models import ChatModel, ModelError
 
@@ -160,6 +162,30 @@ async def check(args) -> int:
     return 0 if ok else 1
 
 
+async def run_task(args) -> int:
+    task = tasks.TASKS[args.task]
+    profile = build(args)
+    token, no_token = None, ""
+    try:
+        token = token_for(dataclasses.replace(profile, token=args.token or task.token))
+    except Fatal as err:
+        no_token = str(err)
+    out = await tasks.run_task(
+        task,
+        profile,
+        token,
+        no_token=no_token,
+        wait_minutes=args.wait,
+        pin=lambda p: check_pin(p, args.allow_unpinned),
+        out_dir=Path(args.out) if args.out else None,
+    )
+    print(out.path)
+    if not out.answered:
+        why = out.refused or out.model_error or (out.deferred and "deferred")
+        print(f"no answer from the model: {why or out.run.stopped}", file=sys.stderr)
+    return 0 if out.answered else 1
+
+
 def run_evals(args) -> int:
     from agent.evals import runner
 
@@ -232,6 +258,20 @@ def parser() -> argparse.ArgumentParser:
     p = sub.add_parser("check", help="can the profile reach its model and the server?")
     common(p)
     p.set_defaults(fn=check)
+    p = sub.add_parser("run", help="a headless task, such as weekly_maintenance")
+    p.add_argument("task", choices=sorted(tasks.TASKS))
+    p.add_argument(
+        "--token", help="the secret holding its token (default: the task's own)"
+    )
+    p.add_argument(
+        "--wait",
+        type=int,
+        default=180,
+        help="minutes to wait for the memory guard before reporting without the model",
+    )
+    p.add_argument("--out", help="the report folder (default: <log_root>/agent, or the state dir's)")
+    common(p)
+    p.set_defaults(fn=run_task)
     p = sub.add_parser("eval", help="run the eval suite (a fake mini, a real model)")
     p.add_argument("--profiles", default="local", help="comma-separated")
     p.add_argument("--only", help="comma-separated scenario ids")

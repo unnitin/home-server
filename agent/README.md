@@ -1,6 +1,6 @@
 # agent: the homelab harness
 
-A small, model-agnostic client for the homelab MCP server ([06](../docs/mcp-refactor/06-harness.md)). Any MCP client (Claude Desktop, Claude Code, Cursor) can use the server directly. This harness is for what they don't do: the local model on the mini, a fallback for models without tool calling, answers checked against what the server actually did, and (next) scheduled runs and evals.
+A small, model-agnostic client for the homelab MCP server ([06](../docs/mcp-refactor/06-harness.md)). Any MCP client (Claude Desktop, Claude Code, Cursor) can use the server directly. This harness is for what they don't do: the local model on the mini, a fallback for models without tool calling, answers checked against what the server actually did, scheduled runs, and evals.
 
 ```bash
 python3 -m agent profiles                       # the profiles, and which are supported
@@ -8,6 +8,7 @@ python3 -m agent check --profile local          # model reachable and pinned? se
 python3 -m agent ask "is everything healthy?"   # one question
 python3 -m agent chat --profile gemini          # a conversation
 python3 -m agent ask "..." --json               # the whole run: steps, tokens, notes
+python3 -m agent run weekly_maintenance         # the Sunday report (io.homelab.weekly)
 ```
 
 ## Setup
@@ -44,6 +45,7 @@ python3 -m agent ask "..." --json               # the whole run: steps, tokens, 
 | `mcp_client.py` | Streamable HTTP to the server, with the token and `X-Homelab-Model`, so the audit log records the model |
 | `loop.py` | Model turn, then tool calls, then results, until an answer. One nudge for an empty reply, and one for an answer that announces a call without making it. A repeated call gets one warning; on the step limit or a second repeat, one last turn without tools asks for an answer from what it has |
 | `context.py` | Tool results capped per profile; older results shrink to status, summary, worst checks and hints once the conversation passes 75% of the budget |
+| `tasks.py` | Headless runs (`run weekly_maintenance`): the memory guard, the facts gathered by the harness, the model's summary, the report |
 | `react_fallback.py` | For models without tool calling (`tool_calling = "json_react"`): one JSON block per reply, checked against the schema, re-prompted once |
 | `prompts/operating-guide.md` | The rules every model gets, with the server's own guide |
 
@@ -52,6 +54,29 @@ Before the first turn, the harness fetches `system_overview` and `memory_recall`
 **The report comes from the server, not the model.** After the answer, `From the server:` lists every dry run ("nothing changed"), job started and refusal, as the server's envelopes said. The local model reports dry runs as done ([09](../docs/mcp-refactor/09-local-model.md)), so its word alone isn't enough.
 
 **What a run may do is the token's scope.** The server filters `tools/list` and checks every call. An observe token can't restart anything, whatever the model asks.
+
+## Headless runs
+
+```bash
+python3.11 -m agent run weekly_maintenance                    # what io.homelab.weekly runs, Sundays at 05:00
+python3.11 -m agent run weekly_maintenance --wait 0 --out DIR  # now, without waiting for the guard
+```
+
+`agent/tasks.py`. The harness gathers the facts itself, and the model only writes the summary:
+1. **The memory guard first** (`homelab guard`). While it defers, the run asks again every 15 minutes, for up to `--wait` minutes (180). If it still defers, the report has the facts and no summary.
+2. **Its own token, observe only**, in the Keychain as `agent_weekly_token`. A token that could change anything (any tool with `dry_run`) is refused before anything runs: a headless run never acts, and nobody is there to approve.
+3. **The facts:** the overview, open incidents, storage with SMART, a week of disk use per tier, staging and failed media, Immich stats, updates, power, failed jobs, and the memories about whatever is failing. Each is a call like any client's, audited under the token's name.
+4. **The model writes the report** from them, given as data: what needs you, what's worth knowing, what's fine. It's offered the profile's toolset (`core`) to look further.
+5. **The report** goes to `<log_root>/agent/weekly_maintenance-<date>-<time>.md` while warmstore is mounted, else to `agent/` in the state dir on the internal disk. It holds the summary with its `From the server:` notes, then the facts as the server reported them, then the run (guard, tool calls, tokens, time). A model that is down, unpinned or doesn't answer still leaves the facts, and a missing token leaves a report that says so.
+
+Setup, on the mini:
+
+```bash
+python3.11 -m homelab token create agent-weekly --scope observe   # printed once
+python3.11 -m homelab secrets set agent_weekly_token              # paste it
+```
+
+The summary isn't pushed to you yet: that waits for Phase 5's push channel.
 
 ## Evals
 

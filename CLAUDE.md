@@ -53,9 +53,10 @@ homelab/        → control plane (depends on: config; runs scripts/ and diagnos
 homelab_mcp/    → MCP server: registers homelab's tools, health_check over diagnostics/, the
                   operating guide (instructions.md), resources and prompts; bearer tokens,
                   scope filtering, the T1 rate limit and the audit row for every call
-agent/          → model-agnostic harness (`python3 -m agent ask|chat|check`): profiles.toml, models
-                  (Ollama and OpenAI-compatible chat over httpx), mcp_client, loop, context,
-                  react_fallback; reaches the server only over MCP with a token, like any client
+agent/          → model-agnostic harness (`python3 -m agent ask|chat|check|run|eval`): profiles.toml,
+                  models (Ollama and OpenAI-compatible chat over httpx), mcp_client, loop, context,
+                  react_fallback, tasks (headless runs), evals/; reaches the server only over MCP
+                  with a token, like any client
 ```
 
 **Runtime boot order**: Colima → Storage mounts → Immich containers → Plex → Jellyfin → Tailscale → Media watcher
@@ -164,6 +165,7 @@ The Python LaunchD runs (`/opt/homebrew/bin/python3.11`) has pydantic but no PyY
 - **Model calls go through `agent/models.py`**: Ollama's `/api/chat`, or the OpenAI chat-completions shape that OpenAI, Gemini, Anthropic, OpenRouter, LM Studio and vLLM all accept. Provider quirks (schema dialects, tool-call shapes, retries) stay there and in `agent/schemas.py`, which the schema lint also runs. No SDK per provider.
 - **What the user is told about an action comes from the server's envelope** (`Run.notes`: dry runs, jobs, refusals), never only from the model's words: the local model reports dry runs as done (09).
 - **Profiles** are in `agent/profiles.toml`; per-machine values (a cloud model name, the tailnet URL) go in `agent/profiles.local.toml` (gitignored). A profile is marked `supported` only from an eval run.
+- **Headless runs** (`agent/tasks.py`, `python3 -m agent run`) run on the mini, with an observe token: one that could act is refused before anything runs. They're the one exception to "only through the server": before the model, they ask `homelab.guard` and whether the log tier is mounted themselves (scheduling, not tools). What they report about the mini still comes from the server.
 - **Tests** (`tests/agent/`) run the real server in-process on the fake mini and play the model with `Scripted` (`tests/agent/conftest.py`). No test calls a model.
 
 ---
