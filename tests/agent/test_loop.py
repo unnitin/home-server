@@ -216,7 +216,10 @@ def test_a_read_only_token_is_told_it_cant_change_anything(server):
     model = Scripted(say("ok"))
     run(server, auth.create("agent-observe", ["observe"]), model, recall=False)
     system = model.seen[0][0]["content"]
-    assert loop.read_only_note() in system and "the ones that change something" not in system
+    assert (
+        loop.read_only_note() in system
+        and "the ones that change something" not in system
+    )
     # how the owner does it, with the real action names: not a guess
     assert "python3.11 -m homelab tool" in system and "power_ensure" in system
     assert "service_restart service=…" in system
