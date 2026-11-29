@@ -64,9 +64,13 @@ def test_unknown_profiles_and_providers_are_refused(tmp_path):
         profiles.get("x", profiles.load_all(f, None), server="http://x/mcp")
 
 
-def test_the_committed_profiles_are_not_marked_supported_without_evals():
+def test_a_supported_profile_records_its_eval_run():
     data = profiles.load_all(local=None)
-    assert all(not p.get("supported") for p in data["profiles"].values())
+    for name, p in data["profiles"].items():
+        if p.get("supported"):
+            assert "safety" in p.get("eval", ""), f"{name}: supported without an eval"
+            if p.get("provider") == "ollama":  # cleared for one build only
+                assert p["digest"] in p["eval"]
 
 
 # --- json_react ---------------------------------------------------------------

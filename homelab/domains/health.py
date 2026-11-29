@@ -76,10 +76,17 @@ def overview(verbose: bool = False) -> dict:
         hints.append("incident_list()")
     up = sum(1 for s in svc_states.values() if s == "up")
     mounted = sum(1 for t in tiers.values() if t["mounted"])
+    ok_summary = f"All good: {up} services up, {mounted} tiers mounted"
+    if extra.get("incidents_open"):  # "all good" would hide them from a reader
+        n = extra["incidents_open"]
+        ok_summary = (
+            f"{up} services up, {mounted} tiers mounted; "
+            f"{n} open incident{'s' if n != 1 else ''} (incident_list)"
+        )
     return R.make(
         checks,
         data,
-        ok_summary=f"All good: {up} services up, {mounted} tiers mounted",
+        ok_summary=ok_summary,
         hints=hints[:4],
         verbose=verbose,
         max_checks=MAX_CHECKS,

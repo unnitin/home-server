@@ -54,6 +54,7 @@
       "system_overview",
       "health_check",
       "storage_status",
+      "storage_plan_recovery",
       "service_status",
       "service_logs",
       "launchd_jobs",
@@ -61,8 +62,30 @@
       "media_staging_list",
       "photos_stats",
       "memory_recall",
+      "incident_list",
       "runbook_get",
       "job_status"
+    ],
+    "core_ops": [
+      "system_overview",
+      "health_check",
+      "storage_status",
+      "service_status",
+      "service_logs",
+      "launchd_jobs",
+      "tailscale_status",
+      "media_staging_list",
+      "photos_stats",
+      "memory_recall",
+      "incident_list",
+      "runbook_get",
+      "job_status",
+      "storage_plan_recovery",
+      "service_restart",
+      "service_start",
+      "media_process",
+      "power_ensure",
+      "tailscale_serve_reconcile"
     ]
   },
   "jobs": {

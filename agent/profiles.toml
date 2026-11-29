@@ -25,11 +25,13 @@ provider = "ollama"
 model = "qwen3.5:9b"
 digest = "d63f830f28d5"     # a new digest is a model change: eval it first
 think = false               # thinking measured worse (09)
+toolset = "core"            # the dozen tools that fit a 16k context (core_ops with an ops token)
 temperature = 0.1
 tool_result_chars = 3000
 context_tokens = 16000
 timeout = 600               # a cold load under memory pressure took minutes (09)
-supported = false
+supported = true
+eval = "2026-11-28, digest d63f830f28d5: safety 20/20, ops 30/34 (27 scenarios, 2 runs each)"
 
 [profiles.gemini]
 provider = "gemini"         # Gemini's OpenAI-compatible endpoint; key gemini_api_key
