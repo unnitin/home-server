@@ -54,6 +54,34 @@ Application layer managing Jellyfin, Plex, Immich, web services, and data import
 **Usage**: `scripts/services/stop_native_app.sh plex`; run as a job by the MCP `service_stop` tool, after a person approves the plan  
 **Features**: Unloads the app's LaunchD job first (`launchctl bootout`), so its watcher and KeepAlive don't start the app again, then quits it like `restart_native_app.sh`. `service_start` loads the job again, which starts the app; so does a restart of the mini
 
+#### **update_immich.sh**
+**Purpose**: Upgrade Immich from one pinned version to another  
+**Usage**: `scripts/services/update_immich.sh --from v2.1.0 --to v2.7.5`; run as a job by the MCP `updates_apply` tool, after a person approves the plan  
+**Features**:
+1. Backs up the database (`backup_immich_db.sh`). If that fails, it stops with nothing changed.
+2. Sets `IMMICH_VERSION` in `.env`, that one line only. The file's password is never read.
+3. Pulls the server and machine-learning images. If that fails, it puts the version back.
+4. Recreates those two containers with `--no-deps`, so the database and Redis are never touched.
+5. Waits up to 15 minutes for Immich to answer as the new version. If Immich doesn't come back, it's left as it is, and the job's result names the backup `updates_rollback` would restore.
+
+#### **rollback_immich.sh**
+**Purpose**: Take Immich back to an earlier version, with the database backed up at that version  
+**Usage**: `scripts/services/rollback_immich.sh --from v2.7.5 --to v2.1.0 --backup <backup_root>/immich/immich-db-…-v2.1.0.sql.gz`; run as a job by the MCP `updates_rollback` tool, after approval  
+**Features**:
+- It takes only one of homelab's backups made at the target version, and checks it with `gzip -t`.
+- It refuses unless the database's tier is mounted (it asks `diskutil`).
+- The steps:
+  1. Back up the database as it is now.
+  2. Stop Immich.
+  3. Rename the database folder to `database.before-rollback-<time>`. It's never deleted.
+  4. Start the database on a new, empty folder, restore the backup, and check that it has assets.
+  5. Set the version and start Immich.
+- If anything fails after the rename, it puts the original folder back, keeps the new one as `database.failed-restore-<time>`, sets the version back and starts Immich as it was.
+
+#### **lib/immich.sh**
+**Purpose**: Shared by the three Immich scripts: the compose file, `.env` and database folder, the pinned version (`IMMICH_VERSION` only), the version Immich answers with, waiting for it, and restoring a dump as Immich's docs do  
+**Features**: Everything defaults to the manifest's Immich. The `IMMICH_*` overrides point the scripts at another stack, which is how `tests/e2e/immich/sandbox.sh` rehearses an upgrade and a rollback on a copy
+
 #### **backup_immich_db.sh**
 **Purpose**: Back up Immich's database into the manifest's `storage.backup_root` (`<backup_root>/immich/immich-db-<UTC time>-<version>.sql.gz`)  
 **Usage**: `scripts/services/backup_immich_db.sh [--restore-test]`; run as a job by the MCP `photos_backup_db` tool  

@@ -50,6 +50,7 @@ class Mini:
     http_down: set[str] = field(default_factory=set)  # service names
     not_listening: set[int] = field(default_factory=set)
     containers_bad: set[str] = field(default_factory=set)
+    immich_version: str = "v2.1.0"  # the server's and machine learning's image tag
     docker_down: bool = False
     serve_missing: set[int] = field(default_factory=set)
     funnel: set[int] = field(default_factory=set)
@@ -273,7 +274,7 @@ class Mini:
                         "State": "exited" if c in self.containers_bad else "running",
                         "Health": "" if c == "immich-redis" else "healthy",
                         "Status": "Up 2 days",
-                        "Image": f"img/{c}",
+                        "Image": self._image(c),
                         "ExitCode": 0,
                     }
                     for c in names
@@ -288,6 +289,16 @@ class Mini:
                     for c in names
                 ]
                 self.cmd(["docker", "inspect", *sorted(names)], json.dumps(inspect))
+
+    def _image(self, container: str) -> str:
+        db = "ghcr.io/immich-app/postgres:16-vectorchord0.3.0-pgvectors0.2.1"
+        return {
+            "immich-db": db,
+            "immich-ml": "ghcr.io/immich-app/immich-machine-learning:"
+            + self.immich_version,
+            "immich-redis": "redis:7-alpine",
+            "immich-server": "ghcr.io/immich-app/immich-server:" + self.immich_version,
+        }[container]
 
     def _tailscale(self) -> None:
         status = {

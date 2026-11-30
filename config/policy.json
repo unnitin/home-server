@@ -245,6 +245,14 @@
       "tier": "T2",
       "lock": "service:{service}"
     },
+    "updates_apply": {
+      "tier": "T2",
+      "lock": "immich"
+    },
+    "updates_rollback": {
+      "tier": "T2",
+      "lock": "immich"
+    },
     "plan_execute": "T2"
   }
 }

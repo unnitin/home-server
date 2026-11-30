@@ -33,7 +33,7 @@ from typing import Any, Callable, Optional, Union
 
 from homelab import audit, config, jobs, notify, plans, policy
 from homelab import result as R
-from homelab.adapters import launchd
+from homelab.adapters import docker, launchd, releases
 from homelab.domains import actions
 
 APPROVE = "python3 -m homelab plan approve {id}"
@@ -496,10 +496,307 @@ def launchd_install(service: str) -> dict:
     return propose("launchd_install", service=service)
 
 
+def updates_apply(target: str = "immich", version: Optional[str] = None) -> dict:
+    """Upgrade Immich to a release, backed up first (T2)."""
+    return propose("updates_apply", target=target, version=version)
+
+
+def updates_rollback(target: str = "immich", to_version: Optional[str] = None) -> dict:
+    """Take Immich back to an earlier version with its database's backup (T2)."""
+    return propose("updates_rollback", target=target, to_version=to_version)
+
+
+# --- updates_apply, updates_rollback: Immich ------------------------------------
+
+VERSION = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
+SERVICES = config.REPO / "scripts" / "services"
+
+
+def _version(v: Optional[str]) -> Optional[tuple[int, int, int]]:
+    found = VERSION.match(v or "")
+    return tuple(int(x) for x in found.groups()) if found else None  # type: ignore
+
+
+def _immich_images(m: config.Manifest) -> dict[str, str]:
+    """Each Immich compose service's image, as it runs now."""
+    svc = m.services["immich"]
+    project = docker.compose_ps(
+        config.REPO / (svc.compose_dir or "") / "docker-compose.yml"
+    )
+    return {c.service: c.image for c in project.containers}
+
+
+def _tag(image: str) -> str:
+    name = image.rsplit("/", 1)[-1]
+    return name.rsplit(":", 1)[1] if ":" in name else "latest"
+
+
+def _immich_ready(tool: str, m: config.Manifest) -> Union[tuple[str, list], dict]:
+    """(the running version, the guards' checks), or a refusal."""
+    root = m.storage.backup_root
+    if not root:
+        return R.error(
+            "the manifest has no storage.backup_root: Immich is backed up first"
+        )
+    checks = actions.guard_checks(
+        m, ["colima", "immich", m.photos.tier, m.storage.tier_of(root) or ""]
+    )
+    if actions._guards_fail(checks):
+        return actions._refused(
+            tool,
+            "Immich must be up, with its tier and the backup folder's mounted",
+            checks=checks,
+        )
+    current = _tag(_immich_images(m).get("immich-server", ""))
+    if not _version(current):
+        return actions._refused(
+            tool,
+            f"Immich runs the {current!r} image, not a pinned version: set "
+            "IMMICH_VERSION in services/immich/.env first",
+        )
+    return current, checks
+
+
+def _immich_port(m: config.Manifest) -> str:
+    ports = [
+        mp.https for mp in m.remote_access.tailscale_serve if mp.service == "immich"
+    ]
+    return f"https :{ports[0]} on the tailnet" if ports else "Immich"
+
+
+def prepare_updates_apply(
+    target: str = "immich", version: Optional[str] = None
+) -> Outcome:
+    if target != "immich":
+        return actions._refused(
+            "updates_apply", f"only Immich updates are built so far, not {target!r}"
+        )
+    m = config.load()
+    ready = _immich_ready("updates_apply", m)
+    if isinstance(ready, dict):
+        return ready
+    current, checks = ready
+    wanted = version or releases.latest("immich")
+    if not wanted:
+        return actions._refused(
+            "updates_apply",
+            "GitHub didn't say which version is latest: name one (version='vX.Y.Z')",
+        )
+    if not _version(wanted):
+        return R.error(f"a version is a release, vX.Y.Z, not {wanted!r}")
+    if wanted == current:
+        return R.make(
+            [], {"version": current}, summary=f"Immich already runs {current}"
+        )
+    if _version(wanted) < _version(current):  # type: ignore[operator]
+        return actions._refused(
+            "updates_apply",
+            f"{wanted} is older than {current}: going back is updates_rollback, "
+            "which restores the database too",
+        )
+    root = m.storage.backup_root
+    images = _immich_images(m)
+    page = releases.page("immich", wanted)
+    effects = [
+        f"Photos ({_immich_port(m)}) are unavailable while Immich restarts and "
+        "migrates its database: usually a few minutes",
+        "Immich migrates its database when the new version first starts: only "
+        "restoring the backup (updates_rollback) undoes that",
+    ]
+    if _version(wanted)[0] != _version(current)[0]:  # type: ignore[index]
+        effects.append(f"A major version ({current} to {wanted}): read {page} first")
+    notes = releases.notes("immich", wanted)
+    if notes is None:
+        effects.append(f"GitHub didn't give its release notes: read {page} first")
+    elif re.search(r"breaking", notes, re.IGNORECASE):
+        effects.append(f"Its release notes mention breaking changes: read {page}")
+    effects.append(
+        f"The database image stays {images.get('database') or 'as it is'}: a "
+        "release that needs another one needs the compose file changed first"
+    )
+    return Prepared(
+        bound={
+            "target": "immich",
+            "from": current,
+            "to": wanted,
+            "database_image": images.get("database", ""),
+        },
+        summary=f"Upgrade Immich {current} to {wanted}",
+        steps=[
+            f"Back up Immich's database at {current} into {root}/immich: the "
+            "upgrade stops there if the backup fails its checks",
+            f"Set IMMICH_VERSION={wanted} in services/immich/.env (that line only)",
+            f"Pull the {wanted} server and machine-learning images; if that fails, "
+            f"IMMICH_VERSION goes back to {current} and nothing else has changed",
+            f"Recreate those two containers on {wanted}: the database and Redis "
+            "aren't touched",
+            f"Wait until Immich answers as {wanted} (up to 15 minutes). If it "
+            "doesn't, it's left as it is to look at",
+        ],
+        effects=effects,
+        rollback=[
+            f"updates_rollback(target='immich', to_version='{current}'): {current} "
+            "again, with the database from this plan's backup (anything changed in "
+            "Immich after it is lost)"
+        ],
+        checks=checks,
+    )
+
+
+def execute_updates_apply(bound: dict[str, Any]) -> dict:
+    job = jobs.submit(
+        "updates_apply",
+        [
+            "bash",
+            str(SERVICES / "update_immich.sh"),
+            "--from",
+            bound["from"],
+            "--to",
+            bound["to"],
+        ],
+        tool="updates_apply",
+        args=bound,
+        lock=policy.load().lock_key("updates_apply", {"target": "immich"}),
+        timeout=3600,
+    )
+    return actions._started(
+        job, f"Upgrading Immich {bound['from']} to {bound['to']}: job {job['id']}"
+    )
+
+
+def _previous_immich(current: str) -> Optional[str]:
+    """The last version of Immich recorded before this one (snapshots)."""
+    from homelab.state import db
+
+    try:
+        rows = db.connect().execute(
+            "SELECT version FROM versions WHERE component = 'immich' ORDER BY ts DESC"
+        )
+    except Exception:
+        return None
+    for row in rows:
+        version = "v" + str(row[0]).lstrip("v")
+        if version != current and _version(version):
+            return version
+    return None
+
+
+def _backup_at(m: config.Manifest, version: str) -> Optional[dict[str, Any]]:
+    """The newest of homelab's backups of the database made at version."""
+    folder = Path(m.storage.backup_root or "/nonexistent") / "immich"
+    found = actions._files(folder, f"immich-db-*-{version}.sql.gz")
+    if not found:
+        return None
+    newest = found[0]
+    newest["bytes"] = (folder / newest["name"]).stat().st_size
+    return newest
+
+
+def prepare_updates_rollback(
+    target: str = "immich", to_version: Optional[str] = None
+) -> Outcome:
+    if target != "immich":
+        return actions._refused(
+            "updates_rollback",
+            f"only Immich rollbacks are built so far, not {target!r}",
+        )
+    m = config.load()
+    ready = _immich_ready("updates_rollback", m)
+    if isinstance(ready, dict):
+        return ready
+    current, checks = ready
+    to = to_version or _previous_immich(current)
+    if not to:
+        return actions._refused(
+            "updates_rollback",
+            "no earlier Immich version is recorded: name one (to_version='vX.Y.Z')",
+        )
+    if not _version(to):
+        return R.error(f"a version is a release, vX.Y.Z, not {to!r}")
+    if to == current:
+        return R.make([], {"version": current}, summary=f"Immich already runs {to}")
+    if _version(to) > _version(current):  # type: ignore[operator]
+        return actions._refused(
+            "updates_rollback", f"{to} is newer than {current}: that's updates_apply"
+        )
+    root = m.storage.backup_root
+    backup = _backup_at(m, to)
+    if backup is None:
+        return actions._refused(
+            "updates_rollback",
+            f"no backup of the database at {to} in {root}/immich: without one, {to} "
+            f"would start on a database {current} has migrated",
+        )
+    db_dir = Path(m.storage.tiers[m.photos.tier].mount) / m.photos.library / "database"
+    return Prepared(
+        bound={
+            "target": "immich",
+            "from": current,
+            "to": to,
+            "backup": backup["name"],
+            "backup_bytes": backup["bytes"],
+        },
+        summary=f"Roll Immich back from {current} to {to}",
+        steps=[
+            f"Back up the database as it is now, at {current}, into {root}/immich",
+            "Stop Immich: the server, machine learning and the database",
+            f"Move the database folder aside: {db_dir} becomes "
+            "database.before-rollback-<time> (renamed, never deleted)",
+            f"Start the database on a new, empty folder and restore {backup['name']} "
+            f"({backup['mb']} MB, made {backup['at']})",
+            f"Set IMMICH_VERSION={to}, start Immich, and wait until it answers as {to}",
+            f"If anything fails after the move, the folder moved aside is put back "
+            f"and Immich started on {current} as it was",
+        ],
+        effects=[
+            f"Photos ({_immich_port(m)}) are unavailable for a few minutes",
+            f"Anything changed in Immich after {backup['at']} is lost from its "
+            "database: photos uploaded since stay on disk, but Immich won't list "
+            "them until they're uploaded or scanned again",
+            f"The {current} database stays beside the new one (about its size) "
+            "until you remove it",
+        ],
+        rollback=[
+            f"updates_apply(target='immich', version='{current}'): forward again. The "
+            f"{current} database is also in the folder kept aside, and in the backup "
+            "the first step makes"
+        ],
+        checks=checks,
+    )
+
+
+def execute_updates_rollback(bound: dict[str, Any]) -> dict:
+    m = config.load()
+    backup = Path(m.storage.backup_root or "/nonexistent") / "immich" / bound["backup"]
+    job = jobs.submit(
+        "updates_rollback",
+        [
+            "bash",
+            str(SERVICES / "rollback_immich.sh"),
+            "--from",
+            bound["from"],
+            "--to",
+            bound["to"],
+            "--backup",
+            str(backup),
+        ],
+        tool="updates_rollback",
+        args=bound,
+        lock=policy.load().lock_key("updates_rollback", {"target": "immich"}),
+        timeout=3600,
+    )
+    return actions._started(
+        job,
+        f"Rolling Immich back from {bound['from']} to {bound['to']}: job {job['id']}",
+    )
+
+
 CHANGES: dict[str, Change] = {
     "service_stop": Change(prepare_service_stop, execute_service_stop),
     "config_set": Change(prepare_config_set, execute_config_set),
     "launchd_install": Change(prepare_launchd_install, execute_launchd_install),
+    "updates_apply": Change(prepare_updates_apply, execute_updates_apply),
+    "updates_rollback": Change(prepare_updates_rollback, execute_updates_rollback),
 }
 
 
