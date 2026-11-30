@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import re
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Optional
 
 from homelab import exec as hexec
@@ -12,6 +13,19 @@ from homelab import exec as hexec
 
 def domain() -> str:
     return f"gui/{os.getuid()}"
+
+
+def plist_dir() -> Path:
+    """Where configure_launchd.sh installs the rendered plists (LAUNCHD_PLIST_DIR
+    moves it, as it does for that script)."""
+    override = os.environ.get("LAUNCHD_PLIST_DIR")
+    return Path(override) if override else Path.home() / "Library" / "LaunchAgents"
+
+
+def installed(label: str) -> Optional[Path]:
+    """The job's rendered plist, if configure_launchd.sh has installed it."""
+    path = plist_dir() / f"{label}.plist"
+    return path if path.is_file() else None
 
 
 @dataclass(frozen=True)

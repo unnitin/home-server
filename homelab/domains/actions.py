@@ -232,6 +232,18 @@ def _job_gate(tool: str, label: str) -> tuple[Optional[launchd.Job], Optional[di
     return j, None
 
 
+def _load_argv(label: str) -> Optional[list[str]]:
+    """How to load an installed job that isn't loaded (service_stop unloads one),
+    or None: it's loaded, held on purpose, or was never installed."""
+    j = launchd.job(label)
+    if j.loaded or j.held:
+        return None
+    plist = launchd.installed(label)
+    if plist is None:
+        return None
+    return ["launchctl", "bootstrap", launchd.domain(), str(plist)]
+
+
 def _run_sync(tool: str, argv: list[str], done: str, timeout: float = 30) -> dict:
     r = hexec.run(argv, timeout=timeout)
     if r.ok:
@@ -331,6 +343,21 @@ def service_start(service: str, dry_run: bool = True) -> dict:
             "service_start", f"{service} needs what isn't there", checks=checks
         )
     lock = _lock("service_start", {"service": service})
+
+    load = _load_argv(svc.launchd) if svc.launchd and svc.kind != "compose" else None
+    if load:  # unloaded (service_stop): loading the job starts it, as at login
+        what = svc.app if svc.kind == "native_app" else service
+        steps = [
+            f"launchctl bootstrap {svc.launchd}: load its job again, which "
+            f"starts {what}"
+        ]
+        if dry_run:
+            return _plan(
+                "service_start", f"Would start {service}", steps, checks=checks
+            )
+        return _run_sync(
+            "service_start", load, f"Loaded {svc.launchd}: it starts {what}"
+        )
 
     if svc.kind == "native_app":
         script = REPO / "scripts" / "services" / f"start_{service}_safe.sh"

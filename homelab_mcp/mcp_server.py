@@ -45,6 +45,8 @@ from homelab import config as homelab_config  # noqa: E402
 from homelab import policy as homelab_policy  # noqa: E402
 from homelab import tools as homelab_tools  # noqa: E402
 from homelab.domains.system import SECTIONS  # noqa: E402
+from homelab.domains.changes import settable  # noqa: E402
+from homelab.plans import STATES as PLAN_STATES  # noqa: E402
 
 LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 HOST = os.environ.get("HOMELAB_MCP_HOST", "127.0.0.1")
@@ -226,7 +228,7 @@ class HomelabMCP(FastMCP):
         tier = pol.tier(name)
         started = time.monotonic()
 
-        async def record(outcome, summary="", job_id=None):
+        async def record(outcome, summary="", job_id=None, plan_id=None):
             await anyio.to_thread.run_sync(
                 lambda: homelab_audit.record(
                     client=client.name,
@@ -239,6 +241,7 @@ class HomelabMCP(FastMCP):
                     summary=summary,
                     duration_ms=int((time.monotonic() - started) * 1000),
                     job_id=job_id,
+                    plan_id=plan_id or (arguments or {}).get("plan_id"),
                 )
             )
 
@@ -255,12 +258,14 @@ class HomelabMCP(FastMCP):
                 f"rate limit for {tier} tools reached: try again in {wait}s"
             )
         caller = homelab_audit.CALLER.set(client.name)  # jobs record who asked
+        who = homelab_audit.CLIENT.set(client)  # plan_execute: may it run the plan?
         try:
             result = await super().call_tool(name, arguments)
         except Exception as err:
             await record("error", f"{type(err).__name__}: {err}")
             raise
         finally:
+            homelab_audit.CLIENT.reset(who)
             homelab_audit.CALLER.reset(caller)
         structured = result
         if isinstance(result, tuple) and len(result) == 2:
@@ -271,6 +276,7 @@ class HomelabMCP(FastMCP):
             str(structured.get("status") or "ok"),
             str(structured.get("summary") or ""),
             structured.get("job_id"),
+            structured.get("plan_id"),
         )
         return result
 
@@ -294,6 +300,7 @@ class Envelope(BaseModel):
     hints: list[str] = Field(default_factory=list)
     truncated: bool = False
     job_id: Optional[str] = None
+    plan_id: Optional[str] = None
 
 
 Component = Literal[tuple(COMPONENTS)]  # type: ignore[valid-type]
@@ -335,6 +342,16 @@ ImmichJob = Literal[
     "faceDetection",
     "duplicateDetection",
 ]
+SettingKey = Literal[tuple(settable(_MANIFEST))]  # type: ignore[valid-type]
+PlanState = Literal[("open", "all", *PLAN_STATES)]  # type: ignore[valid-type]
+# A change (T2): the call only makes a plan, which a person approves out of band
+PLANS = ToolAnnotations(
+    readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False
+)
+# Runs an approved plan: the change itself
+EXECUTES = ToolAnnotations(
+    readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False
+)
 NoteKind = Literal["fact", "preference", "decision", "resolution", "todo"]
 EventKind = Literal["observation", "action", "hypothesis", "note"]
 
@@ -814,6 +831,25 @@ def build_server():
     ) -> Envelope:
         return await run("job_list", state=state, limit=limit)
 
+    @observe(
+        "plan_status",
+        "A change's plan (from a tool that returned approval_required): pending, "
+        "approved, rejected, expired, executed or failed, with its steps, effects, "
+        "rollback and expiry. Approval is a person's, never a tool's.",
+    )
+    async def plan_status(plan_id: str) -> Envelope:
+        return await run("plan_status", plan_id=plan_id)
+
+    @observe(
+        "plan_list",
+        "Recent plans for changes, newest first: open (pending or approved, the "
+        "default), all, or one state. Use to find a plan_id.",
+    )
+    async def plan_list(
+        state: PlanState = "open", limit: int = Field(20, ge=1, le=100)
+    ) -> Envelope:
+        return await run("plan_list", state=state, limit=limit)
+
     def act(name: str, description: str):
         return server.tool(name=name, description=description, annotations=ACTS)
 
@@ -933,6 +969,37 @@ def build_server():
     )
     async def logs_collect(since: str = "24h", dry_run: bool = True) -> Envelope:
         return await run("logs_collect", since=since, dry_run=dry_run)
+
+    def change(name: str, description: str, annotations=PLANS):
+        return server.tool(name=name, description=description, annotations=annotations)
+
+    @change(
+        "service_stop",
+        "Stop a service until it's started again: unload its LaunchD job and quit "
+        "the app, or stop its containers. Changes nothing now: returns "
+        "approval_required with a plan a person approves; then plan_execute.",
+    )
+    async def service_stop(service: ServiceName) -> Envelope:
+        return await run("service_stop", service=service)
+
+    @change(
+        "config_set",
+        "Change one setting (tier usage thresholds, the host's name) in the "
+        "mini's homelab.local.yaml; value 'default' removes the override. Returns "
+        "approval_required with the before and after; then plan_execute.",
+    )
+    async def config_set(key: SettingKey, value: str) -> Envelope:
+        return await run("config_set", key=key, value=value)
+
+    @change(
+        "plan_execute",
+        "Run a plan a person has approved, once, before it expires. Refused if "
+        "it's not approved, expired, or would no longer do exactly what was "
+        "approved. Slow changes return a job_id.",
+        annotations=EXECUTES,
+    )
+    async def plan_execute(plan_id: str) -> Envelope:
+        return await run("plan_execute", plan_id=plan_id)
 
     register_context(server)
 

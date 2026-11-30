@@ -321,3 +321,21 @@ class Mini:
             ["sysctl", "-n", "vm.swapusage"],
             "total = 3072.00M  used = 512.00M  free = 2560.00M  (encrypted)\n",
         )
+
+
+# Words in a command that would have changed something.
+ACTING = (
+    "kickstart",
+    "--bg",
+    "restart",
+    "start",
+    "stop",
+    "bootout",
+    "bootstrap",
+    "sudo",
+)
+
+
+def acted() -> list:
+    """Calls that would have changed something."""
+    return [c for c in hexec.RECORDED.calls if any(word in c for word in ACTING)]

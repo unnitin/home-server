@@ -160,3 +160,40 @@ echo "pgrep $*" >> "$CALLS"
     [[ "$output" == *"faststore is not mounted"* ]] || false
     ! grep -q "^pgrep" "$CALLS" || false
 }
+
+@test "stop unloads the app's LaunchD job first, then quits the app" {
+    # launchctl: the job is loaded; bootout is recorded, nothing real runs
+    printf '#!/usr/bin/env bash\necho "launchctl $*" >> "$CALLS"\nexit 0\n' >"$STUBS/launchctl"
+    printf '#!/usr/bin/env bash
+echo "pgrep $*" >> "$CALLS"
+n=$(grep -c "^pgrep" "$CALLS")
+[ "$n" -le 2 ] && echo 999999
+exit 0
+' >"$STUBS/pgrep"
+    chmod +x "$STUBS/launchctl" "$STUBS/pgrep"
+    [ "$(command -v launchctl)" = "$STUBS/launchctl" ]
+    QUIT_TIMEOUT=3 run bash "$ROOT/scripts/services/stop_native_app.sh" plex
+    [ "$status" -eq 0 ]
+    grep -q "^launchctl bootout gui/$(id -u)/io.homelab.plex$" "$CALLS"
+    # unloaded before the first quit attempt, so KeepAlive can't start it again
+    [ "$(grep -n '^launchctl bootout' "$CALLS" | cut -d: -f1)" -lt "$(grep -n '^pgrep' "$CALLS" | head -1 | cut -d: -f1)" ]
+    [[ "$output" == *"Unloaded io.homelab.plex"* && "$output" == *"has quit"* ]] || false
+    ! grep -q "^open" "$CALLS" || false
+}
+
+@test "stop quits the app even when its job isn't loaded" {
+    printf '#!/usr/bin/env bash\necho "launchctl $*" >> "$CALLS"\n[[ "$1" == print ]] && exit 113\nexit 0\n' >"$STUBS/launchctl"
+    printf '#!/usr/bin/env bash\necho "pgrep $*" >> "$CALLS"\nexit 1\n' >"$STUBS/pgrep"
+    chmod +x "$STUBS/launchctl" "$STUBS/pgrep"
+    [ "$(command -v launchctl)" = "$STUBS/launchctl" ]
+    run bash "$ROOT/scripts/services/stop_native_app.sh" jellyfin
+    [ "$status" -eq 0 ]
+    ! grep -q "bootout" "$CALLS" || false
+    [[ "$output" == *"isn't loaded"* && "$output" == *"is not running"* ]] || false
+}
+
+@test "stop refuses a service that isn't a native app" {
+    run bash "$ROOT/scripts/services/stop_native_app.sh" immich
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"not a native app"* ]] || false
+}

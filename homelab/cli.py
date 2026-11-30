@@ -290,6 +290,87 @@ def cmd_jobs(args: argparse.Namespace) -> int:
     return 0
 
 
+def _plan_text(p: dict) -> str:
+    lines = [f"{p['id']} [{p['state']}] {p['tool']}: {p['summary']}"]
+    who = p["requested_by"] + (f", model {p['model']}" if p.get("model") else "")
+    lines.append(f"  asked by {who} at {p['created_at']}; expires {p['expires_at']}")
+    for title, key in (("will", "steps"), ("effects", "effects"), ("undo", "rollback")):
+        for item in p.get(key) or []:
+            lines.append(f"  {title}: {item}")
+    if p.get("decided_by"):
+        note = f" ({p['decision_note']})" if p.get("decision_note") else ""
+        lines.append(f"  decided by {p['decided_by']} at {p['decided_at']}{note}")
+    if p.get("job_id"):
+        lines.append(f"  job: {p['job_id']}")
+    if p.get("outcome") or p.get("error"):
+        lines.append(f"  outcome: {p.get('error') or p.get('outcome')}")
+    return "\n".join(lines)
+
+
+def cmd_plan_list(args: argparse.Namespace) -> int:
+    from homelab import plans
+
+    rows = plans.plans(args.state, args.limit)
+    if not args.state and not args.all:
+        rows = [p for p in rows if p["state"] in plans.OPEN]
+    if args.json:
+        print(json.dumps(rows, indent=2))
+        return 0
+    if not rows:
+        print("No open plans" if not (args.state or args.all) else "No plans")
+    for p in rows:
+        print(
+            f"{p['id']} [{p['state']}] {p['summary']} (by {p['requested_by']}, "
+            f"expires {p['expires_at']})"
+        )
+    return 0
+
+
+def cmd_plan_show(args: argparse.Namespace) -> int:
+    from homelab import plans
+
+    p = plans.get(args.plan_id)
+    print(json.dumps(p, indent=2) if args.json else _plan_text(p))
+    return 0
+
+
+def cmd_plan_decide(args: argparse.Namespace) -> int:
+    """Approve or reject a plan: a person on the mini, never a tool."""
+    from homelab import plans
+
+    approve = args.command == "approve"
+    p = plans.get(args.plan_id)
+    print(_plan_text(p))
+    if p["state"] != "pending":
+        print(f"homelab: {plans._why_not(p, 'pending')}", file=sys.stderr)
+        return 1
+    if approve and not args.yes:
+        if not sys.stdin.isatty():
+            print(
+                "homelab: approving needs a person: run this in a terminal, or pass "
+                "--yes",
+                file=sys.stderr,
+            )
+            return 2
+        answer = input("Approve this plan? [y/N] ").strip().lower()
+        if answer not in ("y", "yes"):
+            print("Not approved: it stays pending until it expires")
+            return 1
+    try:
+        p = plans.decide(args.plan_id, approve, "cli", args.note)
+    except plans.PlanError as err:
+        print(f"homelab: {err}", file=sys.stderr)
+        return 1
+    if approve:
+        print(
+            f"Approved {p['id']}: the client may now run it with "
+            f"plan_execute(plan_id='{p['id']}'), until {p['expires_at']}"
+        )
+    else:
+        print(f"Rejected {p['id']}: it won't run")
+    return 0
+
+
 def cmd_bundle(args: argparse.Namespace) -> int:
     from homelab import bundle
 
@@ -426,6 +507,38 @@ def build_parser() -> argparse.ArgumentParser:
     jb.add_argument("--limit", type=int, default=20)
     jb.add_argument("--cancel", metavar="JOB_ID")
     jb.set_defaults(fn=cmd_jobs)
+    pl = top.add_parser("plan", help="changes waiting for your approval (T2)")
+    sub = pl.add_subparsers(dest="command", required=True)
+    ls = sub.add_parser("list", help="open plans (pending or approved)")
+    ls.add_argument(
+        "--state",
+        choices=[
+            "pending",
+            "approved",
+            "rejected",
+            "expired",
+            "executing",
+            "executed",
+            "failed",
+        ],
+    )
+    ls.add_argument("--all", action="store_true", help="every state")
+    ls.add_argument("--limit", type=int, default=20)
+    ls.add_argument("--json", action="store_true")
+    ls.set_defaults(fn=cmd_plan_list)
+    sh = sub.add_parser("show", help="one plan: its steps, effects and undo")
+    sh.add_argument("plan_id")
+    sh.add_argument("--json", action="store_true")
+    sh.set_defaults(fn=cmd_plan_show)
+    ap = sub.add_parser("approve", help="let a pending plan run (you're asked first)")
+    ap.add_argument("plan_id")
+    ap.add_argument("--yes", action="store_true", help="don't ask")
+    ap.add_argument("--note", help="recorded with the decision")
+    ap.set_defaults(fn=cmd_plan_decide)
+    rj = sub.add_parser("reject", help="refuse a pending plan")
+    rj.add_argument("plan_id")
+    rj.add_argument("--note", help="recorded with the decision")
+    rj.set_defaults(fn=cmd_plan_decide)
     bd = top.add_parser("bundle", help="a redacted log bundle (logs_collect)")
     bd.add_argument("--since", default="24h")
     bd.set_defaults(fn=cmd_bundle)

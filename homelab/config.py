@@ -561,3 +561,96 @@ def write(config_dir: Path = CONFIG_DIR) -> list[Path]:
             path.write_text(text, encoding="utf-8")
             written.append(path)
     return written
+
+
+# --- writing the local overrides (config_set) ----------------------------------
+
+LOCAL_YAML_HEADER = """\
+# Per-machine overrides, merged over config/homelab.yaml (gitignored).
+# Written by config_set after a person approved the plan; edit it by hand too,
+# then run `python3 -m homelab config render`. Comments here aren't kept when
+# config_set writes it again (the previous file is kept as homelab.local.yaml.bak).
+"""
+
+
+def emit_yaml(data: dict[str, Any], indent: int = 0) -> str:
+    """Block-style YAML for nested mappings of scalars and lists, without PyYAML.
+
+    Every scalar is written as JSON, which YAML reads as the same value.
+    """
+    out = []
+    pad = "  " * indent
+    for key, value in data.items():
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", str(key)):
+            raise ValueError(f"can't write key {key!r}")
+        if isinstance(value, dict):
+            if value:
+                out.append(f"{pad}{key}:\n{emit_yaml(value, indent + 1)}")
+            else:
+                out.append(f"{pad}{key}: {{}}\n")
+        else:
+            out.append(f"{pad}{key}: {json.dumps(value)}\n")
+    return "".join(out)
+
+
+def local_overrides(config_dir: Path = CONFIG_DIR) -> dict[str, Any]:
+    """The overrides as they stand: homelab.local.yaml, or without PyYAML its
+    rendered copy, homelab.local.json, as long as that's no older than the YAML."""
+    yaml_path = config_dir / LOCAL_MANIFEST
+    json_path = config_dir / LOCAL_JSON_FILE
+    if not yaml_path.exists():
+        return {}
+    if have_yaml():
+        return read_yaml(yaml_path)
+    if json_path.exists() and json_path.stat().st_mtime >= yaml_path.stat().st_mtime:
+        return read_json(json_path)
+    raise ValueError(
+        f"{LOCAL_MANIFEST} changed after it was last rendered, and this Python "
+        "can't read YAML: run `python3 -m homelab config render` with PyYAML first"
+    )
+
+
+def local_outputs(
+    overrides: dict[str, Any], config_dir: Path = CONFIG_DIR
+) -> dict[Path, Optional[str]]:
+    """The three local files for these overrides (None: remove it), validated
+    against the committed manifest. Raises ValueError if the result is invalid."""
+    base_data = read_json(config_dir / JSON_FILE)
+    base = Manifest.model_validate(base_data)
+    merged = Manifest.model_validate(deep_merge(base_data, overrides))
+    names = (LOCAL_MANIFEST, LOCAL_JSON_FILE, LOCAL_ENV_FILE)
+    if not overrides:
+        return {config_dir / n: None for n in names}
+    before = dict(env_items(base))
+    changed = [(k, v) for k, v in env_items(merged) if before.get(k) != v]
+    return {
+        config_dir / LOCAL_MANIFEST: LOCAL_YAML_HEADER + emit_yaml(overrides),
+        config_dir / LOCAL_JSON_FILE: render_json(overrides),
+        config_dir / LOCAL_ENV_FILE: render_env(changed, LOCAL_ENV_HEADER),
+    }
+
+
+def write_local(overrides: dict[str, Any], config_dir: Path = CONFIG_DIR) -> list[Path]:
+    """Write homelab.local.yaml and what's rendered from it; the YAML a person
+    may have written is kept as homelab.local.yaml.bak first."""
+    files = local_outputs(overrides, config_dir)
+    yaml_path = config_dir / LOCAL_MANIFEST
+    if yaml_path.exists():
+        backup = yaml_path.with_name(yaml_path.name + ".bak")
+        backup.write_text(yaml_path.read_text(encoding="utf-8"), encoding="utf-8")
+    written = []
+    for path, text in files.items():
+        if text is None:
+            if path.exists():
+                path.unlink()
+                written.append(path)
+            continue
+        tmp = path.with_name(path.name + ".tmp")
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(tmp, path)
+        written.append(path)
+    # The JSON is the YAML's rendered copy: never older than it.
+    json_path = config_dir / LOCAL_JSON_FILE
+    if json_path.exists() and yaml_path.exists():
+        os.utime(json_path, None)
+    return written

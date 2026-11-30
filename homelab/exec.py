@@ -117,13 +117,40 @@ def _manifest():
 # Jobs never kickstarted from the control plane: the MCP server would end the
 # very call that asked.
 KICK_NEVER = {"io.homelab.mcp"}
+# Kinds no tool stops: the Tailscale daemon carries the connection, and the
+# Docker VM holds every container.
+NEVER_STOP = {"daemon", "runtime"}
+
+
+def _unloadable() -> set[str]:
+    """Jobs service_stop (T2) may unload and service_start load again: not the
+    MCP server, Tailscale (the connection) or Colima (every container)."""
+    return {
+        s.launchd
+        for s in _manifest().services.values()
+        if s.launchd and s.launchd not in KICK_NEVER and s.kind not in NEVER_STOP
+    }
 
 
 def _launchctl(args: Sequence[str]) -> bool:
     if _starts(args, ("print",), ("print-disabled",), ("list",)):
         return True
-    # T1: kickstart [-k] gui/<uid>/<label>, for a job in the manifest
+    from homelab.adapters import launchd  # this user's GUI domain only
+
     rest = list(args)
+    # T2 (service_stop, after approval): bootout gui/<uid>/<label>.
+    # T1 (service_start, putting it back): bootstrap gui/<uid> <its installed plist>.
+    if len(rest) == 2 and rest[0] == "bootout":
+        domain, _, label = rest[1].rpartition("/")
+        return domain == launchd.domain() and label in _unloadable()
+    if len(rest) == 3 and rest[0] == "bootstrap" and rest[1] == launchd.domain():
+        plist = Path(rest[2])
+        return (
+            plist.parent == launchd.plist_dir()
+            and plist.suffix == ".plist"
+            and (plist.stem in _unloadable())
+        )
+    # T1: kickstart [-k] gui/<uid>/<label>, for a job in the manifest
     if rest[:1] != ["kickstart"]:
         return False
     rest = rest[1:]
@@ -131,8 +158,6 @@ def _launchctl(args: Sequence[str]) -> bool:
         rest = rest[1:]
     if len(rest) != 1:
         return False
-    from homelab.adapters import launchd  # this user's GUI domain only
-
     domain, _, label = rest[0].rpartition("/")
     if domain != launchd.domain() or label in KICK_NEVER:
         return False
@@ -228,9 +253,10 @@ def _tailscale(args: Sequence[str]) -> bool:
 
 COMPOSE_OPTIONS = {"-f", "--file", "-p", "--project-name", "--project-directory"}
 COMPOSE_READ = {"ps", "logs", "images", "ls", "version", "config"}
-# T1: restart and start keep the containers that exist: they never pull,
-# recreate or apply a changed compose file (that's `up`, never allowed here).
-COMPOSE_ACT = {"restart", "start"}
+# T1 restart and start, and T2 stop (service_stop, after approval), keep the
+# containers that exist: they never pull, recreate, remove or apply a changed
+# compose file (that's `up` or `down`, never allowed here).
+COMPOSE_ACT = {"restart", "start", "stop"}
 
 
 def _compose_files() -> set[str]:
@@ -290,6 +316,8 @@ def _native_apps() -> set[str]:
 ACTION_SCRIPTS: dict[str, Callable[[list[str]], bool]] = {
     "scripts/services/restart_native_app.sh": lambda a: len(a) == 1
     and a[0] in _native_apps(),
+    "scripts/services/stop_native_app.sh": lambda a: len(a) == 1
+    and a[0] in _native_apps(),  # T2: service_stop, after approval
     "scripts/services/start_plex_safe.sh": lambda a: a == [],
     "scripts/services/start_jellyfin_safe.sh": lambda a: a == [],
     "scripts/media/processor.sh": lambda a: len(a) == 1 and a[0] in MEDIA_PASSES,

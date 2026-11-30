@@ -71,7 +71,8 @@ REFUSED = [
     ["diskutil", "unmount", "/Volumes/faststore"],
     ["diskutil", "mount", "disk9s1"],
     ["diskutil", "rename", "Archive", "coldstore"],
-    ["launchctl", "bootout", "gui/501/io.homelab.plex"],
+    ["launchctl", "bootout", "system/io.homelab.plex"],  # only the user's own domain
+    ["launchctl", "remove", "io.homelab.plex"],
     [
         "launchctl",
         "kickstart",
@@ -340,10 +341,15 @@ def gui501(monkeypatch):
         (["launchctl", "kickstart", "gui/502/io.homelab.snapshot"], False),
         (["launchctl", "kickstart", "system/io.homelab.snapshot"], False),
         (["launchctl", "kickstart", "gui/501/com.apple.Finder"], False),
-        (["launchctl", "bootout", "gui/501/io.homelab.plex"], False),
+        (["launchctl", "bootout", "gui/501/io.homelab.plex"], True),  # T2, approved
+        (["launchctl", "bootout", "gui/501/io.homelab.mcp"], False),
+        (["launchctl", "bootout", "gui/502/io.homelab.plex"], False),
         (["launchctl", "disable", "gui/501/io.homelab.plex"], False),
         (["docker", "compose", "-f", COMPOSE, "restart"], True),
         (["docker", "compose", "-f", COMPOSE, "start"], True),
+        (["docker", "compose", "-f", COMPOSE, "stop"], True),  # T2, approved
+        (["docker", "compose", "-f", COMPOSE, "stop", "immich-db"], False),
+        (["docker", "compose", "-f", COMPOSE, "rm", "-f"], False),
         (["docker", "compose", "-f", COMPOSE, "up", "-d"], False),
         (["docker", "compose", "-f", COMPOSE, "down"], False),
         (["docker", "compose", "-f", COMPOSE, "pull"], False),
@@ -363,6 +369,9 @@ def gui501(monkeypatch):
         (["tailscale", "serve", "reset"], False),
         (["tailscale", "serve", "--https=443", "off"], False),
         (["bash", str(SCRIPTS / "services" / "restart_native_app.sh"), "plex"], True),
+        (["bash", str(SCRIPTS / "services" / "stop_native_app.sh"), "jellyfin"], True),
+        (["bash", str(SCRIPTS / "services" / "stop_native_app.sh"), "immich"], False),
+        (["bash", str(SCRIPTS / "services" / "stop_native_app.sh")], False),
         (
             ["bash", str(SCRIPTS / "services" / "restart_native_app.sh"), "immich"],
             False,
@@ -393,3 +402,59 @@ def test_under_test_mode_a_real_action_never_runs_as_a_job(monkeypatch):
     hexec.check(argv)  # allowed in itself
     with pytest.raises(hexec.ExecRefused, match="TEST_MODE"):
         hexec.popen(argv)
+
+
+# --- T2: service_stop unloads a job after approval; service_start loads it again
+
+
+def test_a_manifest_job_may_be_unloaded_and_loaded_again(tmp_path, monkeypatch):
+    from homelab.adapters import launchd
+
+    monkeypatch.setenv("LAUNCHD_PLIST_DIR", str(tmp_path))
+    dom = launchd.domain()
+    hexec.check(["launchctl", "bootout", f"{dom}/io.homelab.plex"])
+    hexec.check(["launchctl", "bootout", f"{dom}/io.homelab.snapshot"])
+    hexec.check(
+        ["launchctl", "bootstrap", dom, str(tmp_path / "io.homelab.plex.plist")]
+    )
+    hexec.check(["docker", "compose", "-f", COMPOSE, "stop"])
+
+
+@pytest.mark.parametrize(
+    "label",
+    [
+        "io.homelab.mcp",  # the server itself
+        "io.homelab.colima",  # every container
+        "io.homelab.tailscale",  # the connection
+        "com.apple.Finder",  # not the manifest's
+    ],
+)
+def test_some_jobs_are_never_unloaded(label, tmp_path, monkeypatch):
+    from homelab.adapters import launchd
+
+    monkeypatch.setenv("LAUNCHD_PLIST_DIR", str(tmp_path))
+    dom = launchd.domain()
+    with pytest.raises(hexec.ExecRefused):
+        hexec.check(["launchctl", "bootout", f"{dom}/{label}"])
+    with pytest.raises(hexec.ExecRefused):
+        hexec.check(["launchctl", "bootstrap", dom, str(tmp_path / f"{label}.plist")])
+
+
+def test_a_job_is_loaded_only_from_where_its_plist_is_installed(tmp_path, monkeypatch):
+    from homelab.adapters import launchd
+
+    monkeypatch.setenv("LAUNCHD_PLIST_DIR", str(tmp_path / "agents"))
+    dom = launchd.domain()
+    for argv in (
+        ["launchctl", "bootstrap", dom, str(tmp_path / "io.homelab.plex.plist")],
+        ["launchctl", "bootstrap", dom, "/tmp/io.homelab.plex.plist"],
+        [
+            "launchctl",
+            "bootstrap",
+            "system",
+            str(tmp_path / "agents/io.homelab.plex.plist"),
+        ],
+        ["launchctl", "bootstrap", dom, str(tmp_path / "agents/io.homelab.plex.txt")],
+    ):
+        with pytest.raises(hexec.ExecRefused):
+            hexec.check(argv)

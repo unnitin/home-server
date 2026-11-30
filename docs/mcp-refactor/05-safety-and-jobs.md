@@ -94,6 +94,14 @@ LLM ──plan_execute(plan_id)──► server checks status==approved && !expi
 - Approvals record who approved (Tailscale identity) and are audited.
 - `approval_mode: local_only` lets T2 run without approval only for the stdio transport with `HOMELAB_ADMIN=1`, i.e. a human at the keyboard.
 
+**As built (2026-11-29):**
+- `plans` in `state.db` (migration 0004). A plan holds the call's arguments and `bound`: exactly what will run, resolved from them (for `config_set`, the value before and after; for `service_stop`, how it stops and which job). Its hash is of the tool and `bound`.
+- `plan_execute` claims the plan (approved, unexpired, once), prepares the change again from the stored arguments, and runs it only if that gives the same hash. A plan whose arguments or world changed fails, with what changed. A guard that fails at execution (a tier gone) leaves it approved until it expires, so it can be retried.
+- The token running a plan must be allowed to call the plan's tool too.
+- Approval is `homelab plan approve ID` on the mini: it shows the plan and asks y/N (`--yes` skips the question, never by default when there's no terminal). It records `cli` as who approved. The push channel and the harness's y/N wait for the push decision.
+- Anything with a shell on the mini can approve: this guards against MCP clients, not against the mini's own user.
+- Not built: `approval_mode: local_only`. Nothing needs it yet.
+
 ## Sudo
 
 Several operations need root: `tailscale serve`, `mkdir` under `/Volumes`, `pmset`. Don't give the server process general sudo. Instead:

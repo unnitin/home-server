@@ -23,6 +23,10 @@ from homelab.state import db
 # Who is calling, for the jobs a call starts: the token's name over MCP, set by
 # the server around each call (and carried into its worker thread), else cli.
 CALLER: ContextVar[str] = ContextVar("homelab_caller", default="cli")
+# The calling client itself (homelab.auth.Client) over MCP, for a call that
+# reaches past its own tool: plan_execute runs the plan's tool, which the
+# token must be allowed to call too. None from the CLI: a person on the mini.
+CLIENT: ContextVar[Optional[Any]] = ContextVar("homelab_client", default=None)
 ARGS_MAX = 2000  # characters of JSON kept per row
 SUMMARY_MAX = 200
 _MOUNT_CACHE: dict[str, tuple[float, bool]] = {}
