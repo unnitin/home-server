@@ -469,6 +469,20 @@ def evaluate_phase5(p5: dict[str, Any], check) -> None:
         la.get("loaded_started") == "yes" and la.get("started") == "200",
         f"loaded {la.get('loaded_started')}, page {la.get('started')}",
     )
+    ap = p5.get("approval")
+    if ap is not None:  # REF has approval by text (homelab/notify.py)
+        check(
+            "The approval page answers without a token",
+            ap.get("page") == "400",
+            f"/approve/<plan_id> without the code: HTTP {ap.get('page')}",
+        )
+        check(
+            "With no recipient set, a plan isn't texted",
+            ap.get("texted") == "False"
+            and "not set" in (ap.get("notify_status") or ""),
+            f"texted {ap.get('texted')}; "
+            f"{(ap.get('notify_status') or '').strip().splitlines()[:1]}",
+        )
     px = p5.get("plex") or {}
     check(
         "Plex stays stopped: its job is unloaded first",
