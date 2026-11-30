@@ -401,3 +401,97 @@ def test_phase4_drift_left_in_place_fails(tmp_path):
     p4 = phase4(powermgmt__displaysleep_after="9", powermgmt__check_rc=1)
     checks, _ = ev.evaluate(with_phase4(tmp_path, p4))
     assert "io.homelab.powermgmt puts a drifted setting back itself" in failed(checks)
+
+
+# --- Phase 5 ---------------------------------------------------------------------
+
+OK = {"status": "ok", "summary": "done"}
+PHASE5 = {
+    "tools": ["service_stop", "config_set", "launchd_install", "plan_execute"],
+    "landing": {
+        "before": "200",
+        "after_early": "200",
+        "stopped": "000",
+        "loaded_stopped": "no",
+        "started": "200",
+        "loaded_started": "yes",
+        "plan": {"status": "approval_required", "plan_id": "p-1"},
+        "early": {"status": "fail", "summary": "Refused: p-1 isn't approved yet"},
+        "run": OK,
+        "again": {"status": "fail", "summary": "Refused: p-1 has already run"},
+    },
+    "plex": {
+        "stopped": "000",
+        "running_stopped": "no",
+        "loaded_stopped": "no",
+        "started": "200",
+        "loaded_started": "yes",
+        "job": "done",
+    },
+    "config": {
+        "have_yaml": False,
+        "changed": {"status": "fail", "summary": "Refused: … changed since it was"},
+        "run": OK,
+        "local_env": 'HOMELAB_TIER_WARMSTORE_WARN_PCT="90"\n',
+        "warn_pct_read_back": 90,
+        "reset": OK,
+        "local_files_after_reset": 0,
+    },
+    "install": {
+        "job": "done",
+        "drift_left": 0,
+        "backup_has_drift": 1,
+        "loaded": "yes",
+        "plist_valid": "yes",
+        "steps": ["Render …", "  - <!-- drifted -->"],
+    },
+}
+
+
+def with_phase5(tmp_path: Path, p5: dict) -> Path:
+    run = make_run(tmp_path)
+    d = run / "vm" / "phase5"
+    d.mkdir(parents=True)
+    (d / "phase5.json").write_text(json.dumps(p5))
+    return run
+
+
+def phase5(**changes) -> dict:
+    p5 = json.loads(json.dumps(PHASE5))
+    for path, value in changes.items():
+        part, key = path.split("__")
+        p5[part][key] = value
+    return p5
+
+
+def test_phase5_good_run_passes(tmp_path):
+    checks, passed = ev.evaluate(with_phase5(tmp_path, PHASE5))
+    assert passed, failed(checks)
+    assert "Plex stays stopped: its job is unloaded first" in {
+        c["check"] for c in checks
+    }
+
+
+def test_phase5_a_plex_that_comes_back_on_its_own_fails(tmp_path):
+    p5 = phase5(plex__running_stopped="yes", plex__stopped="200")
+    checks, _ = ev.evaluate(with_phase5(tmp_path, p5))
+    assert failed(checks) == ["Plex stays stopped: its job is unloaded first"]
+
+
+def test_phase5_a_change_before_approval_fails(tmp_path):
+    p5 = phase5(landing__early=OK, landing__after_early="000")
+    checks, _ = ev.evaluate(with_phase5(tmp_path, p5))
+    assert failed(checks) == ["A change is only a plan until a person approves it"]
+
+
+def test_phase5_a_stale_plan_that_ran_fails(tmp_path):
+    p5 = phase5(config__changed=OK)
+    checks, _ = ev.evaluate(with_phase5(tmp_path, p5))
+    assert failed(checks) == ["A plan whose value changed after approval is refused"]
+
+
+def test_phase5_a_tool_that_approves_fails(tmp_path):
+    p5 = phase5()
+    p5["tools"].append("plan_approve")
+    checks, _ = ev.evaluate(with_phase5(tmp_path, p5))
+    assert failed(checks) == ["An admin token sees the changes, and no tool approves"]

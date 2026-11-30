@@ -25,6 +25,12 @@
 #      Python, the toolsets, the weekly job under LaunchD with its Keychain
 #      token and its report, and the power job fixing drift with the sudo rule
 #      (guest/phase4_checks.sh).
+#   6c. Phase 5, when REF has plans (homelab/plans.py): a plan refused before
+#      approval and run once after `homelab plan approve`, a real service_stop
+#      of the landing page and of Plex (its job unloaded first, so it stays
+#      down) and service_start putting each back, config_set on a Python
+#      without PyYAML (a value changed after approval refused), and
+#      launchd_install restoring a drifted plist (guest/phase5_checks.sh).
 #   7. Phase 2, when REF has the state database (homelab/state/): the snapshot
 #      job ran, the MCP server serves the Phase 2 surface, and the acceptance
 #      case: unmounting the VM's faststore opens an incident at the next
@@ -185,6 +191,13 @@ if git -C "$REPO_ROOT" cat-file -e "$REF:agent/tasks.py" 2>/dev/null; then
     log_info "Phase 4: Ollama, the harness, toolsets, the weekly job, the power job"
     vm_sh "$RUN" "VM_PASSWORD='$VM_PASSWORD' bash $GUEST_KIT/phase4_checks.sh ~/home-server $GUEST_OUT" \
         >"$OUT/phase4.txt" 2>&1 || true
+fi
+
+# --- 6c. Phase 5 (after Phase 4; leaves Plex running for Phase 2) ----------
+if git -C "$REPO_ROOT" cat-file -e "$REF:homelab/plans.py" 2>/dev/null; then
+    log_info "Phase 5: plans approved on the CLI, service_stop, config_set, launchd_install"
+    vm_sh "$RUN" "bash $GUEST_KIT/phase5_checks.sh ~/home-server $GUEST_OUT" \
+        >"$OUT/phase5.txt" 2>&1 || true
 fi
 
 # --- 7. Phase 2 -----------------------------------------------------------
