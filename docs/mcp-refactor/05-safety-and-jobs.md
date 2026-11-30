@@ -83,7 +83,7 @@ LLM ──updates_apply(target=immich)──► server
 
 Human approves via ONE of:
   • harness UI: agent/ intercepts approval_required, shows the plan, asks y/N  (06-harness.md)
-  • push: ntfy/Pushover notification with Approve/Reject action → POST /approve/{plan_id} (Tailscale-identified)
+  • text: an iMessage with the plan's code and a link → POST /approve/{plan_id} with the code (as built: iMessage)
   • CLI on any tailnet device: `homelab plan approve <plan_id>`
 
 LLM ──plan_execute(plan_id)──► server checks status==approved && !expired && args unchanged → runs (usually as a job)
@@ -98,7 +98,13 @@ LLM ──plan_execute(plan_id)──► server checks status==approved && !expi
 - `plans` in `state.db` (migration 0004). A plan holds the call's arguments and `bound`: exactly what will run, resolved from them (for `config_set`, the value before and after; for `service_stop`, how it stops and which job). Its hash is of the tool and `bound`.
 - `plan_execute` claims the plan (approved, unexpired, once), prepares the change again from the stored arguments, and runs it only if that gives the same hash. A plan whose arguments or world changed fails, with what changed. A guard that fails at execution (a tier gone) leaves it approved until it expires, so it can be retried.
 - The token running a plan must be allowed to call the plan's tool too.
-- Approval is `homelab plan approve ID` on the mini: it shows the plan and asks y/N (`--yes` skips the question, never by default when there's no terminal). It records `cli` as who approved. The push channel and the harness's y/N wait for the push decision.
+- Approval is `homelab plan approve ID` on the mini: it shows the plan and asks y/N (`--yes` skips the question, never by default when there's no terminal). It records `cli` as who approved.
+- **Approval by text** (decided: iMessage, not ntfy or Pushover). When a plan is made, `homelab/notify.py` texts it from the mini's Messages app, with a 6-digit code for that plan and a link to `/approve/<plan_id>?c=<code>` on the server's tailnet address. The code is the out-of-band secret this section asks for: it's never in a tool's result, the audit log or a model's conversation, and only `sha256(id:code)` is in `plans`. 5 wrong codes reject the plan (migration 0005).
+  - The harness's step 3 (06) asks for the code and sends it to `/approve` itself (JSON), recorded as `text code via harness`. The link's page shows the plan with Approve and Reject buttons (`text code via page`, with the Tailscale login if `tailscale serve` sent one).
+  - `/approve` is outside MCP and needs no bearer token: the code is the credential, so a phone with only Tailscale can approve. It sits behind the same Host and Origin guard, so another site can't post its form. It never runs a plan: the client that asked does, with `plan_execute`.
+  - The recipient (`imessage_to`) and the link's address (`approval_url`, `*.ts.net` only) are in the Keychain (`homelab notify setup`). No tool reads them, and exec.py allows osascript for the one fixed script only.
+  - A text that fails (Messages not allowed yet, not signed in) never fails the plan: it's approved on the mini, as before.
+  - Texts reach every device signed into the Apple ID. A program with a shell on one of your Macs could read a code there, the same kind of gap as a shell on the mini.
 - Anything with a shell on the mini can approve: this guards against MCP clients, not against the mini's own user.
 - Not built: `approval_mode: local_only`. Nothing needs it yet.
 

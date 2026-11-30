@@ -30,7 +30,8 @@
 #      of the landing page and of Plex (its job unloaded first, so it stays
 #      down) and service_start putting each back, config_set on a Python
 #      without PyYAML (a value changed after approval refused), and
-#      launchd_install restoring a drifted plist (guest/phase5_checks.sh).
+#      launchd_install restoring a drifted plist, and the approval page
+#      answering without a token (guest/phase5_checks.sh).
 #   7. Phase 2, when REF has the state database (homelab/state/): the snapshot
 #      job ran, the MCP server serves the Phase 2 surface, and the acceptance
 #      case: unmounting the VM's faststore opens an incident at the next

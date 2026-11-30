@@ -7,6 +7,12 @@ through a tool, so a model can't approve its own plan:
 
     python3 -m homelab plan approve p-20261129-101500-ab12    # on the mini
 
+When a recipient is set (`homelab notify setup`), the server also texts the
+plan with a 6-digit code (homelab/notify.py). The code approves or rejects
+that plan only, typed into the harness or carried by the text's link to the
+server's /approve page. No model ever sees it, and 5 wrong codes reject the
+plan. Only a hash of it is kept, and it never leaves this module.
+
 `plan_execute(plan_id)` then runs it, once, and only if it's approved and
 unexpired. Before running, it works out the plan again from the same
 arguments: if that no longer gives the same `bound` (the hash differs), the
@@ -17,6 +23,7 @@ something nobody approved.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import secrets as _secrets
 from datetime import datetime, timedelta, timezone
@@ -36,6 +43,8 @@ STATES = (
 )
 OPEN = ("pending", "approved")
 DEFAULT_TTL = 15 * 60
+CODE_TRIES = 5  # wrong codes before the plan is rejected
+APPROVE_CLI = "python3 -m homelab plan approve {id}"
 
 
 class PlanError(ValueError):
@@ -74,6 +83,8 @@ def new_id(now: Optional[datetime] = None) -> str:
 
 def _row(r) -> dict[str, Any]:
     out = dict(r)
+    # A 6-digit code's hash is found by trying all of them: it stays in here.
+    out["has_code"] = bool(out.pop("code_hash", None))
     for key in ("args", "bound", "steps", "effects", "rollback"):
         if out.get(key):
             try:
@@ -200,15 +211,85 @@ def decide(
     return get(plan_id, conn=conn)
 
 
+def new_code() -> str:
+    return f"{_secrets.randbelow(10**6):06d}"
+
+
+def _code_hash(plan_id: str, code: str) -> str:
+    return hashlib.sha256(f"{plan_id}:{code}".encode("utf-8")).hexdigest()
+
+
+def set_code(
+    plan_id: str, code: Optional[str], notified: str, conn=None
+) -> dict[str, Any]:
+    """Record the code texted for a plan (None: no text went) and how it went."""
+    conn = conn or db.connect()
+    conn.execute(
+        "UPDATE plans SET code_hash = ?, notified = ? WHERE id = ?",
+        (_code_hash(plan_id, code) if code else None, notified[:200], plan_id),
+    )
+    return get(plan_id, conn=conn)
+
+
+def check_code(plan_id: str, code: str, conn=None) -> dict[str, Any]:
+    """The pending plan, if `code` is the one texted for it.
+
+    A wrong code counts against the plan, and the CODE_TRIES-th rejects it, so
+    guessing can't get through (5 tries in a million)."""
+    conn = conn or db.connect()
+    p = get(plan_id, conn=conn)
+    row = conn.execute(
+        "SELECT code_hash FROM plans WHERE id = ?", (plan_id,)
+    ).fetchone()
+    if not row or not row[0]:
+        raise PlanError(
+            f"no code was texted for {plan_id}: approve it on the mini "
+            f"({APPROVE_CLI.format(id=plan_id)})"
+        )
+    if p["state"] != "pending":
+        raise PlanError(_why_not(p, "pending"))
+    given = "".join(str(code or "").split())
+    if hmac.compare_digest(row[0], _code_hash(plan_id, given)):
+        return p
+    conn.execute(
+        "UPDATE plans SET code_tries = code_tries + 1 WHERE id = ?", (plan_id,)
+    )
+    tries = conn.execute(
+        "SELECT code_tries FROM plans WHERE id = ?", (plan_id,)
+    ).fetchone()[0]
+    if tries >= CODE_TRIES:
+        conn.execute(
+            "UPDATE plans SET state = 'rejected', decided_at = ?, decided_by = "
+            "'wrong codes', decision_note = ? WHERE id = ? AND state = 'pending'",
+            (_iso(_now()), f"{tries} wrong codes", plan_id),
+        )
+        raise PlanError(f"wrong code {tries} times: {plan_id} is rejected")
+    raise PlanError(f"wrong code ({tries} of {CODE_TRIES} tries used)")
+
+
+def decide_with_code(
+    plan_id: str, code: str, approve: bool, by: str, note: Optional[str] = None
+) -> dict[str, Any]:
+    """Approve or reject a plan with the code texted for it (the /approve page)."""
+    conn = db.connect()
+    check_code(plan_id, code, conn=conn)
+    return decide(plan_id, approve, by, note, conn=conn)
+
+
 def claim(plan_id: str, by: str, conn=None) -> dict[str, Any]:
     """Take an approved, unexpired plan for execution: once, by one caller."""
     conn = conn or db.connect()
     p = get(plan_id, conn=conn)
     if p["state"] != "approved":
         if p["state"] == "pending":
+            how = (
+                "with the code texted to them, or on the mini"
+                if p.get("has_code")
+                else "on the mini"
+            )
             raise PlanError(
-                f"{plan_id} isn't approved yet: a person approves it on the mini "
-                f"(python3 -m homelab plan approve {plan_id})"
+                f"{plan_id} isn't approved yet: a person approves it {how} "
+                f"({APPROVE_CLI.format(id=plan_id)})"
             )
         raise PlanError(_why_not(p, "approved"))
     now = _iso(_now())

@@ -56,7 +56,9 @@ python3 -m homelab token list
 python3 -m homelab token revoke macbook-claude               # refused from its next request
 ```
 
-Scopes (`config/policy.yaml`): `observe` sees the read-only (T0) tools, `ops` adds the safe actions (T1), `admin` adds changes that need your approval (T2: `python3 -m homelab plan approve`, [MCP.md](../docs/MCP.md#changes-that-need-your-approval-t2)), `curator` sees the curation tools only. A client only sees, and can only call, what its token allows. Every call is in the audit log: `python3 -m homelab audit`, or the `audit_recent` tool.
+Scopes (`config/policy.yaml`): `observe` sees the read-only (T0) tools, `ops` adds the safe actions (T1), `admin` adds changes that need your approval (T2: the code texted to you with each plan, or `python3 -m homelab plan approve`, [MCP.md](../docs/MCP.md#changes-that-need-your-approval-t2)), `curator` sees the curation tools only. A client only sees, and can only call, what its token allows. Every call is in the audit log: `python3 -m homelab audit`, or the `audit_recent` tool.
+
+One path takes no token: `/approve/<plan_id>`, the page the approval text links to (`approval_page.py`). It takes the code texted with that plan instead, and it isn't an MCP tool.
 
 ---
 

@@ -26,8 +26,8 @@ needs and its tailnet address.
   act only when they've said yes. What your token may call is decided by the
   server, not by you; a refusal names what's missing, so report it.
 - A change (stopping a service, a setting) only makes a plan (status
-  approval_required): nothing has changed yet. Say so. A person approves it on
-  the mini; then call `plan_execute`.
+  approval_required): nothing has changed yet. Say so. A person approves it
+  with the code texted to them (never ask for it); then call `plan_execute`.
 - Slow actions return a job id: check `job_status` about once a minute.
   `audit_recent` shows what was done, and by which client.
 - Never guess a disk identifier, a path or a version: cite tool output.

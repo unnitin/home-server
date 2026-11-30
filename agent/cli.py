@@ -12,7 +12,7 @@ from typing import Any, Optional
 
 import httpx
 
-from agent import loop, profiles, tasks
+from agent import approval, loop, profiles, tasks
 from agent.mcp_client import MCP, MCPError
 from agent.models import ChatModel, ModelError
 
@@ -21,6 +21,11 @@ Json = dict[str, Any]
 
 class Fatal(RuntimeError):
     pass
+
+
+def at_terminal(args) -> bool:
+    """Someone to ask about a plan: never under --json, a pipe or a job."""
+    return not getattr(args, "json", False) and sys.stdin.isatty()
 
 
 def token_for(profile: profiles.Profile) -> str:
@@ -109,7 +114,9 @@ async def ask(args) -> int:
             on_event=None if args.json else printer(args.verbose),
         )
         run = await agent.ask(args.prompt)
-    print(loop.dumps(run) if args.json else run.report())
+        print(loop.dumps(run) if args.json else run.report())
+        if at_terminal(args):
+            await approval.settle(run, mcp)
     return 0 if run.stopped == "answer" else 1
 
 
@@ -135,10 +142,13 @@ async def chat(args) -> int:
                 continue
             run = await agent.ask(prompt, history=history)
             print(run.report())
+            # the code goes to the server, never into the history
+            settled = await approval.settle(run, mcp) if at_terminal(args) else []
             # questions and answers only: tool results would fill a small context
+            answer = run.answer or run.report()
             history += [
                 {"role": "user", "content": prompt},
-                {"role": "assistant", "content": run.answer or run.report()},
+                {"role": "assistant", "content": "\n".join([answer, *settled])},
             ]
             history = history[-12:]
 

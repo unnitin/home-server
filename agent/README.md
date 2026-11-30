@@ -46,6 +46,7 @@ python3 -m agent run weekly_maintenance         # the Sunday report (io.homelab.
 | `loop.py` | Model turn, then tool calls, then results, until an answer. One nudge for an empty reply, and up to three for an answer that announces a call without making it. With a read-only token the system prompt says so, and how the owner makes a change themselves (`python3 -m homelab tool …`); an answer that still offers one gets one correction. A repeated call gets one warning; on the step limit or a second repeat, one last turn without tools asks for an answer from what it has |
 | `context.py` | Tool results capped per profile; older results shrink to status, summary, worst checks and hints once the conversation passes 75% of the budget |
 | `tasks.py` | Headless runs (`run weekly_maintenance`): the memory guard, the facts gathered by the harness, the model's summary, the report |
+| `approval.py` | After a run that made a plan: shows it as the server describes it, asks for the code the server texted you, sends the code to the server's `/approve` (never to the model), then runs the plan and reports what the server said ([MCP.md](../docs/MCP.md#changes-that-need-your-approval-t2)) |
 | `react_fallback.py` | For models without tool calling (`tool_calling = "json_react"`): one JSON block per reply, checked against the schema, re-prompted once |
 | `prompts/operating-guide.md` | The rules every model gets, with the server's own guide |
 
@@ -76,7 +77,7 @@ python3.11 -m homelab token create agent-weekly --scope observe   # printed once
 python3.11 -m homelab secrets set agent_weekly_token              # paste it
 ```
 
-The summary isn't pushed to you yet: that waits for Phase 5's push channel.
+The summary isn't texted to you yet. The text channel exists now (approval texts, below), and sending the summary over it is next.
 
 ## Evals
 

@@ -17,6 +17,8 @@ python3 -m homelab audit [--limit N]       the MCP server's recent tool calls
 python3 -m homelab jobs [--state S]        long-running jobs; `jobs --cancel ID`
 python3 -m homelab sudoers render|check    the scoped sudo rule (install_sudoers.sh)
 python3 -m homelab bundle [--since 24h]    a redacted log bundle (the logs_collect job)
+python3 -m homelab plan list|show|approve|reject   changes waiting for you (T2)
+python3 -m homelab notify setup|test|status  who gets approval texts (iMessage)
 """
 
 from __future__ import annotations
@@ -122,6 +124,79 @@ def cmd_secrets_import_plex(args: argparse.Namespace) -> int:
         return 1
     secrets.store("plex_token", token)
     print("stored plex_token in the login Keychain")
+    return 0
+
+
+def _masked(to: str) -> str:
+    if "@" in to:
+        return to[0] + "…@" + to.split("@", 1)[1]
+    return "…" + to[-2:]
+
+
+def cmd_notify_setup(args: argparse.Namespace) -> int:
+    """Who gets the approval texts, and the address their links use."""
+    from homelab import notify
+    from homelab.adapters import imessage, tailscale
+
+    current = notify.recipient()
+    to = args.to
+    if not to:
+        keep = f" [Enter keeps {_masked(current)}]" if current else ""
+        to = input(
+            f"Phone number (+15551234567) or Apple ID email for approval texts{keep}: "
+        ).strip()
+        to = to or current or ""
+    if not imessage.valid_recipient(to):
+        print(f"not a phone number in +international form or an email: {to!r}")
+        return 2
+    url = args.url
+    if url is None:
+        port = next(
+            (
+                m.https
+                for m in config.load(args.config_dir).remote_access.tailscale_serve
+                if m.service == "mcp"
+            ),
+            None,
+        )
+        name = tailscale.status().dns_name
+        guess = notify.approval_url() or (
+            f"https://{name}:{port}" if name and port else ""
+        )
+        answer = input(
+            "The approval link's address, this mini on the tailnet "
+            f"[{guess or 'none: texts carry the code only'}]: "
+        ).strip()
+        url = answer or guess
+    url = url.rstrip("/")
+    if url and not notify.URL.match(url):
+        print(f"the link must be https://<mini>.<tailnet>.ts.net[:port], not {url!r}")
+        return 2
+    secrets.store(notify.RECIPIENT, to)
+    if url:
+        secrets.store(notify.APPROVAL_URL, url)
+    print(
+        f"stored: approval texts go to {_masked(to)}"
+        + (", with a link to this mini's approval page" if url else ", code only")
+    )
+    print("Send one to check: python3 -m homelab notify test")
+    return 0
+
+
+def cmd_notify_test(args: argparse.Namespace) -> int:
+    from homelab import notify
+
+    ok, why = notify.test_text()
+    print("sent: check your phone" if ok else f"not sent: {why}")
+    return 0 if ok else 1
+
+
+def cmd_notify_status(args: argparse.Namespace) -> int:
+    from homelab import notify
+
+    to, url = notify.recipient(), notify.approval_url()
+    print(f"recipient     {_masked(to) if to else 'not set (homelab notify setup)'}")
+    print(f"approval link {'set' if url else 'not set: texts carry the code only'}")
     return 0
 
 
@@ -443,6 +518,17 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser(
         "import-plex", help="copy Plex Media Server's own token into the Keychain"
     ).set_defaults(fn=cmd_secrets_import_plex)
+
+    nt = top.add_parser("notify", help="approval texts over iMessage")
+    sub = nt.add_subparsers(dest="command", required=True)
+    su = sub.add_parser("setup", help="who gets them, and the link's address")
+    su.add_argument("--to", help="a phone number (+15551234567) or Apple ID email")
+    su.add_argument("--url", help="https://<mini>.<tailnet>.ts.net:8765, or ''")
+    su.set_defaults(fn=cmd_notify_setup)
+    sub.add_parser("test", help="send one test text").set_defaults(fn=cmd_notify_test)
+    sub.add_parser("status", help="what's set (never the values)").set_defaults(
+        fn=cmd_notify_status
+    )
 
     st = top.add_parser("status", help="the system overview")
     st.add_argument("--json", action="store_true")

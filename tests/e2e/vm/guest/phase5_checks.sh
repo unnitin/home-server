@@ -4,7 +4,10 @@
 #   - an admin token sees the changes; no tool approves or rejects;
 #   - service_stop(landing): a plan, refused before approval, approved with
 #     `homelab plan approve`, run once: the job is unloaded and the page stops
-#     answering. service_start loads it again;
+#     answering. service_start loads it again (the page answers after the
+#     job's 150 s start delay);
+#   - the approval page (/approve/<plan_id>) answers without a token, and with
+#     no recipient set a plan isn't texted (when REF has homelab/notify.py);
 #   - service_stop(plex): its job is unloaded before Plex quits, so neither the
 #     watcher nor KeepAlive brings it back. service_start loads the job, which
 #     starts Plex again (left running for Phase 2's checks);
@@ -59,6 +62,15 @@ landing_before=$(code http://127.0.0.1:8080/)
 change service_stop '{"service": "landing"}' >"$OUT/landing-plan.json" 2>&1
 LP=$(field "$OUT/landing-plan.json" plan_id)
 change plan_execute "{\"plan_id\": \"$LP\"}" >"$OUT/landing-early.json" 2>&1
+approve_page="" texted=""
+if [[ -f "$REPO/homelab/notify.py" ]]; then
+    # Wired in and outside the token check: without the code it says so (400),
+    # where a missing route would get the token check's 401.
+    approve_page=$(code "http://127.0.0.1:18765/approve/$LP")
+    texted=$("$PY" -c 'import json, sys; print(json.load(open(sys.argv[1]))["data"]["plan"].get("texted"))' \
+        "$OUT/landing-plan.json" 2>/dev/null)
+    "$PY" -m homelab notify status >"$OUT/notify-status.txt" 2>&1
+fi
 landing_after_early=$(code http://127.0.0.1:8080/)
 approve "$LP"
 change plan_execute "{\"plan_id\": \"$LP\"}" >"$OUT/landing-run.json" 2>&1
@@ -68,7 +80,8 @@ landing_loaded_stopped=$(loaded io.homelab.landing)
 change plan_execute "{\"plan_id\": \"$LP\"}" >"$OUT/landing-again.json" 2>&1
 mcp call "$URL" "$OPS" service_start '{"service": "landing", "dry_run": false}' \
     >"$OUT/landing-start.json" 2>&1
-until_code http://127.0.0.1:8080/ 200 30
+# The job sleeps 150 s before it serves (its plist's boot delay), on any load.
+until_code http://127.0.0.1:8080/ 200 200
 landing_started=$(code http://127.0.0.1:8080/)
 landing_loaded_started=$(loaded io.homelab.landing)
 
@@ -170,6 +183,10 @@ summary = {
         "job": ((load("plex-job.json") or {}).get("job") or {}).get("state"),
         "start": env("plex-start.json"), "log": text("plex.out")[-1500:],
     },
+    "approval": {
+        "page": "$approve_page", "texted": "$texted",
+        "notify_status": text("notify-status.txt")[-500:],
+    } if "$approve_page" else None,
     "config": {
         "have_yaml": "$have_yaml" == "true",
         "changed": env("config-changed.json"), "run": env("config-run.json"),

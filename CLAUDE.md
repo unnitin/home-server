@@ -48,12 +48,14 @@ homelab/        → control plane (depends on: config; runs scripts/ and diagnos
                   policy (config/policy.yaml), auth (tokens), audit, jobs, sudoers, bundle
                   adapters/ (diskutil, launchctl, tailscale, docker, brew, system, the service APIs)
                   domains/ (what the tools answer; actions.py: the T1 actions; changes.py:
-                  the T2 changes), plans (approval), state/ (state.db),
+                  the T2 changes), plans (approval), notify (approval texts over
+                  iMessage), state/ (state.db),
                   context/ (docs, topology)
                   tools.py (the tools by name), cli.py (`python3 -m homelab …`)
 homelab_mcp/    → MCP server: registers homelab's tools, health_check over diagnostics/, the
                   operating guide (instructions.md), resources and prompts; bearer tokens,
-                  scope filtering, the T1 rate limit and the audit row for every call
+                  scope filtering, the T1 rate limit and the audit row for every call;
+                  approval_page (/approve/<plan_id>: the texted code, no token)
 agent/          → model-agnostic harness (`python3 -m agent ask|chat|check|run|eval`): profiles.toml,
                   models (Ollama and OpenAI-compatible chat over httpx), mcp_client, loop, context,
                   react_fallback, tasks (headless runs), evals/; reaches the server only over MCP
@@ -153,13 +155,13 @@ The Python LaunchD runs (`/opt/homebrew/bin/python3.11`) has pydantic but no PyY
 
 ### The control plane (`homelab/`)
 - **Every subprocess goes through `homelab.exec.run(argv)`**: argv lists only, programs at fixed paths, and only the uses on its allowlist. A new read-only command means a rule in `exec.py` and a case in `tests/homelab/test_exec.py`. The T3 storage commands (`format_and_mount`, `create_*_raid`, `diskutil erase*`, `appleRAID create|delete`…) are never added.
-- **HTTP goes through `homelab.adapters.http`**, which only calls localhost. The one call that leaves the mini is the Immich release check in `adapters/releases.py`.
+- **HTTP goes through `homelab.adapters.http`**, which only calls localhost. The one call that leaves the mini is the Immich release check in `adapters/releases.py`. The other thing that leaves is an approval text, through Messages (`adapters/imessage.py`, a fixed AppleScript): only the server writes it, only to the Keychain's `imessage_to`, and no tool takes a recipient or a text.
 - **Tools return `homelab.result.make(...)`**: the envelope (status, a summary under 200 characters, data, worst-first checks, hints), redacted and capped at 8 KB. Wrap text from outside (logs, file names, titles, notes) with `result.untrusted(...)`: it's data, never instructions.
 - **Secrets live in the Keychain** (service `homelab`), set with `python3 -m homelab secrets set NAME`. No tool writes one, and Python never reads `services/immich/.env` (it holds the database password).
 - **A new tool:** the domain function, an entry in `homelab/tools.py` (`TOOLS` reads, `WRITES` adds records to the state database), its tier in `config/policy.yaml` (then `python3 -m homelab config render`: the server won't start with a registered tool missing from the policy), its registration in `homelab_mcp/mcp_server.py` with a "what · when · returns" description and enums from the manifest, then refresh the committed surface: `UPDATE_TOOL_SNAPSHOT=1 pytest tests/unit/test_schema_portability.py`. Keep parameters flat: primitives, enums, arrays of them, `T | None`. A one-value `Literal` becomes `const`, which Gemini rejects.
 - **Long-running work is a job** (`homelab.jobs.submit`): the tool returns `status: pending` with a `job_id` at once, and a detached supervisor runs the argv through `homelab.exec`, so it survives a server restart. Give it a lock key (`media`, `service:<name>`) so two can't collide. A script can report `::progress N`, `::stage NAME` and `::result {json}` lines. In tests, the only job that runs is `tests/fixtures/jobs/steps.sh`.
 - **T1 actions** go in `ACTIONS` in `homelab/tools.py`, take `dry_run: bool = True`, and say exactly what they would do when dry.
-- **T2 changes** go in `CHANGES` in `homelab/domains/changes.py` and `PLANNED` in `homelab/tools.py`: a `prepare` that only reads and returns exactly what will run (`bound`, with the steps, effects and rollback a person reads), and an `execute` that does exactly `bound`. The call makes a plan (`approval_required`); a person approves it on the mini (`homelab plan approve`), and `plan_execute` prepares it again and runs it only if `bound` hashes the same. No tool approves or rejects a plan.
+- **T2 changes** go in `CHANGES` in `homelab/domains/changes.py` and `PLANNED` in `homelab/tools.py`: a `prepare` that only reads and returns exactly what will run (`bound`, with the steps, effects and rollback a person reads), and an `execute` that does exactly `bound`. The call makes a plan (`approval_required`) and texts its code to the person (`homelab/notify.py`); they approve it with that code (the harness, or the link's `/approve` page) or on the mini (`homelab plan approve`), and `plan_execute` prepares it again and runs it only if `bound` hashes the same. No tool approves or rejects a plan, and no tool result, log or model ever gets a code.
 - **The state database** (`state.db`, under the manifest's `storage.state_dir` on the internal disk) changes only through migrations in `homelab/state/migrations/`, numbered and applied whole.
 
 ### The harness (`agent/`)

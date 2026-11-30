@@ -437,6 +437,11 @@ PHASE5 = {
         "reset": OK,
         "local_files_after_reset": 0,
     },
+    "approval": {
+        "page": "400",
+        "texted": "False",
+        "notify_status": "recipient     not set (homelab notify setup)\n",
+    },
     "install": {
         "job": "done",
         "drift_left": 0,
@@ -488,6 +493,21 @@ def test_phase5_a_stale_plan_that_ran_fails(tmp_path):
     p5 = phase5(config__changed=OK)
     checks, _ = ev.evaluate(with_phase5(tmp_path, p5))
     assert failed(checks) == ["A plan whose value changed after approval is refused"]
+
+
+def test_phase5_an_approval_page_behind_the_token_check_fails(tmp_path):
+    p5 = phase5(approval__page="401")
+    checks, _ = ev.evaluate(with_phase5(tmp_path, p5))
+    assert failed(checks) == ["The approval page answers without a token"]
+
+
+def test_phase5_before_approval_by_text_has_no_page_check(tmp_path):
+    p5 = phase5()
+    del p5["approval"]
+    checks, passed = ev.evaluate(with_phase5(tmp_path, p5))
+    assert passed and "The approval page answers without a token" not in {
+        c["check"] for c in checks
+    }
 
 
 def test_phase5_a_tool_that_approves_fails(tmp_path):

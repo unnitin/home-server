@@ -37,6 +37,7 @@ from mcp_routing import (  # noqa: E402
 )
 from mcp_routing import health_check as run_health_check  # noqa: E402
 
+from approval_page import Approvals  # noqa: E402
 from prompts import PROMPTS  # noqa: E402
 
 from homelab import audit as homelab_audit  # noqa: E402
@@ -1146,7 +1147,10 @@ def _prompt(server, name, description, template):
 
 def build_app():
     extra = os.environ.get("HOMELAB_MCP_ALLOWED_HOSTS", "").split(",")
-    return HostGuard(BearerAuth(build_server().streamable_http_app()), extra)
+    # /approve/... takes the code texted with a plan instead of a token
+    # (approval_page.py); everything else needs a bearer token.
+    app = Approvals(BearerAuth(build_server().streamable_http_app()))
+    return HostGuard(app, extra)
 
 
 if __name__ == "__main__":
