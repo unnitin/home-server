@@ -47,6 +47,7 @@ def envelope(res) -> dict:
         "status": sc.get("status"),
         "summary": sc.get("summary") or text[:300],
         "job_id": sc.get("job_id"),
+        "plan_id": sc.get("plan_id"),
         "data": sc.get("data"),
     }
 

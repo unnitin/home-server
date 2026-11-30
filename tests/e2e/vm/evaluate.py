@@ -128,6 +128,9 @@ def evaluate(run: Path) -> tuple[list[dict[str, Any]], bool]:
     p4 = load(run / "vm" / "phase4" / "phase4.json")
     if p4 is not None:
         evaluate_phase4(p4, check)
+    p5 = load(run / "vm" / "phase5" / "phase5.json")
+    if p5 is not None:
+        evaluate_phase5(p5, check)
     p2 = load(run / "vm" / "phase2" / "phase2.json")
     if p2 is not None:
         evaluate_phase2(p2, check)
@@ -426,6 +429,91 @@ def evaluate_phase4(p4: dict[str, Any], check) -> None:
         and pm.get("check_rc") == 0,
         f"displaysleep {pm.get('drifted_to')} -> {pm.get('displaysleep_after')}, "
         f"job exit {pm.get('last_exit')}, --check exit {pm.get('check_rc')}",
+    )
+
+
+def evaluate_phase5(p5: dict[str, Any], check) -> None:
+    """Phase 5's changes, run for real inside the VM (guest/phase5_checks.sh)."""
+    tools = p5.get("tools") or []
+    check(
+        "An admin token sees the changes, and no tool approves",
+        {"service_stop", "config_set", "launchd_install", "plan_execute"} <= set(tools)
+        and not any("approve" in t or "reject" in t for t in tools),
+        f"{len(tools)} tools",
+    )
+    la = p5.get("landing") or {}
+    early, run, again = (
+        la.get("early") or {},
+        la.get("run") or {},
+        la.get("again") or {},
+    )
+    check(
+        "A change is only a plan until a person approves it",
+        (la.get("plan") or {}).get("status") == "approval_required"
+        and early.get("status") == "fail"
+        and la.get("after_early") == la.get("before") == "200",
+        f"plan {(la.get('plan') or {}).get('status')}, before approval: "
+        f"{early.get('summary')!s:.80}; page {la.get('after_early')}",
+    )
+    check(
+        "An approved service_stop unloads the job, once",
+        run.get("status") == "ok"
+        and la.get("loaded_stopped") == "no"
+        and la.get("stopped") != "200"
+        and again.get("status") == "fail",
+        f"run: {run.get('summary')!s:.80}; loaded {la.get('loaded_stopped')}, page "
+        f"{la.get('stopped')}; again: {again.get('summary')!s:.60}",
+    )
+    check(
+        "service_start loads a stopped job again",
+        la.get("loaded_started") == "yes" and la.get("started") == "200",
+        f"loaded {la.get('loaded_started')}, page {la.get('started')}",
+    )
+    px = p5.get("plex") or {}
+    check(
+        "Plex stays stopped: its job is unloaded first",
+        px.get("job") == "done"
+        and px.get("running_stopped") == "no"
+        and px.get("loaded_stopped") == "no"
+        and px.get("stopped") != "200",
+        f"job {px.get('job')}, running {px.get('running_stopped')}, loaded "
+        f"{px.get('loaded_stopped')}, /identity {px.get('stopped')} after 90 s",
+    )
+    check(
+        "service_start brings Plex back through its job",
+        px.get("loaded_started") == "yes" and px.get("started") == "200",
+        f"loaded {px.get('loaded_started')}, /identity {px.get('started')}",
+    )
+    cf = p5.get("config") or {}
+    changed = cf.get("changed") or {}
+    check(
+        "A plan whose value changed after approval is refused",
+        changed.get("status") == "fail"
+        and "changed since" in (changed.get("summary") or ""),
+        (changed.get("summary") or "no result")[:120],
+    )
+    check(
+        "config_set writes the override without PyYAML, and resets it",
+        (cf.get("run") or {}).get("status") == "ok"
+        and 'HOMELAB_TIER_WARMSTORE_WARN_PCT="90"' in (cf.get("local_env") or "")
+        and cf.get("warn_pct_read_back") == 90
+        and (cf.get("reset") or {}).get("status") == "ok"
+        and cf.get("local_files_after_reset") == 0,
+        f"PyYAML {'present' if cf.get('have_yaml') else 'absent'}; read back "
+        f"{cf.get('warn_pct_read_back')}; files after reset "
+        f"{cf.get('local_files_after_reset')}",
+    )
+    li = p5.get("install") or {}
+    check(
+        "launchd_install puts a drifted plist back and keeps the old one",
+        li.get("job") == "done"
+        and li.get("drift_left") == 0
+        and li.get("backup_has_drift", 0) >= 1
+        and li.get("loaded") == "yes"
+        and li.get("plist_valid") == "yes"
+        and any("drifted" in str(st) for st in li.get("steps") or []),
+        f"job {li.get('job')}, drift left {li.get('drift_left')}, backup "
+        f"{li.get('backup_has_drift')}, loaded {li.get('loaded')}",
     )
 
 
