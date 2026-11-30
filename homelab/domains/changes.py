@@ -19,9 +19,14 @@ Each change:
 
 from __future__ import annotations
 
+import difflib
+import hashlib
 import json
+import os
 import re
+import shutil
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Callable, Optional, Union
 
 from homelab import audit, config, jobs, plans, policy
@@ -347,6 +352,130 @@ def execute_config_set(bound: dict[str, Any]) -> dict:
     )
 
 
+# --- launchd_install -----------------------------------------------------------
+
+DIFF_LINES = 15
+
+
+def _shown(text: str) -> str:
+    """A plist as a person reads it: the checkout, home and user as placeholders."""
+    import pwd
+
+    home = str(Path.home())
+    return (
+        text.replace(str(config.REPO), "<repo>")
+        .replace(home, "~")
+        .replace(pwd.getpwuid(os.getuid()).pw_name, "<user>")
+    )
+
+
+def _digest(text: Optional[str]) -> Optional[str]:
+    if text is None:
+        return None
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def backup_dir() -> Path:
+    return jobs.home() / "launchd-backup"
+
+
+def prepare_launchd_install(service: str) -> Outcome:
+    m = config.load()
+    if service not in m.services:
+        return R.error(f"unknown service {service!r}")
+    svc = m.services[service]
+    label = svc.launchd
+    if not label:
+        return R.error(f"{service} has no LaunchD job")
+    refused = actions._not_here(m, "launchd_install", service)
+    if refused:
+        return refused
+    if not launchd.template(label).is_file():
+        return R.error(f"no template for {label} in launchd/")
+    rendered = launchd.render(label)
+    path = launchd.installed(label)
+    current = path.read_text(encoding="utf-8") if path else None
+    job = launchd.job(label)
+    if current == rendered and (job.loaded or job.held):
+        return R.make(
+            [],
+            {"label": label, "installed": True},
+            summary=f"{label} is installed from its template and loaded: nothing to do",
+        )
+    target = f"~/Library/LaunchAgents/{label}.plist"
+    steps = [
+        f"Render launchd/{label}.plist into {target}"
+        + (" (not installed yet)" if current is None else "")
+    ]
+    if current is not None and current != rendered:
+        diff = [
+            line
+            for line in difflib.unified_diff(
+                _shown(current).splitlines(),
+                _shown(rendered).splitlines(),
+                "installed",
+                "template",
+                n=0,
+                lineterm="",
+            )
+            if not line.startswith(("---", "+++", "@@"))
+        ]
+        steps += [f"  {line[0]} {line[1:].strip()}" for line in diff[:DIFF_LINES]]
+        if len(diff) > DIFF_LINES:
+            steps.append(f"  … {len(diff) - DIFF_LINES} more changed lines")
+    if job.held:
+        steps.append(f"{label} is held (launchctl disable): rendered, not loaded")
+        effects = ["Nothing starts or stops: a held job stays held"]
+    else:
+        steps.append("Load it again: launchctl bootout, then bootstrap and enable")
+        effects = (
+            [f"{svc.app} keeps running: only its job's watcher starts again"]
+            if svc.kind == "native_app"
+            else [f"If {label} is running, it stops and starts again"]
+        )
+    rollback = (
+        [
+            f"The plist it replaces is kept as {backup_dir() / (label + '.plist')}. "
+            "To put it back: launchctl bootout gui/$(id -u)/" + label + ", copy it "
+            f"to {target}, then launchctl bootstrap gui/$(id -u) {target}"
+        ]
+        if current is not None
+        else [f"service_stop(service='{service}') unloads it again"]
+    )
+    return Prepared(
+        bound={
+            "service": service,
+            "label": label,
+            "template": _digest(rendered),
+            "installed": _digest(current),
+            "held": job.held,
+        },
+        summary=f"Install {label} from its template",
+        steps=steps,
+        effects=effects,
+        rollback=rollback,
+    )
+
+
+def execute_launchd_install(bound: dict[str, Any]) -> dict:
+    service, label = bound["service"], bound["label"]
+    path = launchd.installed(label)
+    if path is not None:
+        folder = backup_dir()
+        folder.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(path, folder / path.name)
+    script = config.REPO / "scripts" / "automation" / "configure_launchd.sh"
+    job = jobs.submit(
+        "launchd_install",
+        ["bash", str(script), label.removeprefix("io.homelab.")],
+        tool="launchd_install",
+        args={"service": service},
+        lock=policy.load().lock_key("launchd_install", {"service": service}),
+        timeout=180,
+    )
+    return actions._started(job, f"Installing {label}: job {job['id']}")
+
+
 # --- the T2 tools themselves --------------------------------------------------
 
 
@@ -360,9 +489,15 @@ def config_set(key: str, value: str) -> dict:
     return propose("config_set", key=key, value=value)
 
 
+def launchd_install(service: str) -> dict:
+    """Install a service's LaunchD job from its template and load it again (T2)."""
+    return propose("launchd_install", service=service)
+
+
 CHANGES: dict[str, Change] = {
     "service_stop": Change(prepare_service_stop, execute_service_stop),
     "config_set": Change(prepare_config_set, execute_config_set),
+    "launchd_install": Change(prepare_launchd_install, execute_launchd_install),
 }
 
 

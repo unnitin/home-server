@@ -11,7 +11,8 @@ Automation layer managing LaunchD services, scheduled tasks, system monitoring, 
 **Usage**: `./scripts/automation/configure_launchd.sh [--render-only] [JOB...]` (default: every job; `TEST_MODE=1` also renders only)  
 **Features**: The jobs and their order come from the manifest's boot order. A job held with `launchctl disable` is rendered but stays held. Refuses to load jobs from a linked git worktree (they'd break when it's removed; `HOMELAB_ALLOW_WORKTREE=1` overrides)  
 **Placeholders**: `__REPO__` (this checkout, wherever it lives), `__HOME__`, `__USER__`. A plist with an unfilled placeholder is refused
-**Preview**: `TEST_MODE=1 LAUNCHD_PLIST_DIR=/tmp/plists scripts/automation/configure_launchd.sh` (or `--render-only`) renders without loading anything
+**Preview**: `TEST_MODE=1 LAUNCHD_PLIST_DIR=/tmp/plists scripts/automation/configure_launchd.sh` (or `--render-only`) renders without loading anything  
+**One job**: `configure_launchd.sh plex` renders, unloads and loads just that job, and exits 1 if it doesn't load; the MCP `launchd_install` tool runs it this way after you approve the plan
 **Note**: Don't run the jobs from a checkout under `~/Documents`. macOS blocks LaunchD jobs from executing scripts there (exit 126); see D19 in `docs/mcp-refactor/01-assessment.md`
 
 ### **System Monitoring**

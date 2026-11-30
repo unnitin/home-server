@@ -117,6 +117,7 @@ Calling one changes nothing. The server works out exactly what it would do and k
 |---|---|---|
 | `service_stop` | `service` | Plex/Jellyfin: unload the LaunchD job (so it doesn't start the app again), then quit the app (a job). Immich: `docker compose stop` (a job). A LaunchD job: `launchctl bootout`. Never the MCP server, Tailscale or Colima. Undo: `service_start`, which loads the job again; so does a restart of the mini |
 | `config_set` | `key`, `value` (`default` removes the override) | Change one setting in `config/homelab.local.yaml` (gitignored), and render `homelab.local.json` and `.env` from it: a tier's `warn_pct` or `crit_pct`, or `host.name`. Never a path, port, label or mapping. The plan shows the value before and after |
+| `launchd_install` | `service` | Install the service's LaunchD job from its template in `launchd/` (`configure_launchd.sh JOB`, a job) and load it again, for after a deploy changed the template. The plan shows the plist's diff (your home folder and the checkout as `~` and `<repo>`). The old plist is kept beside the state database (`launchd-backup/`). A held job is rendered and stays held. Never the MCP server, Tailscale or Colima |
 | `plan_execute` | `plan_id` | Run an approved plan (above) |
 | `plan_status` (T0) | `plan_id` | `pending`, `approved`, `rejected`, `expired`, `executing`, `executed` or `failed`, with the plan |
 | `plan_list` (T0) | `state="open"`, `limit=20` | Recent plans; `open` is pending or approved |

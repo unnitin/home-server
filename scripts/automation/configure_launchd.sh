@@ -112,6 +112,7 @@ bootstrap() {
     fi
   else
     echo "   ❌ Bootstrap failed: $label"
+    return 1
   fi
 }
 
@@ -180,5 +181,9 @@ if [[ $INSTALLED -gt 0 ]]; then
   echo "🔄 Enhanced automation ready for graceful recovery!"
 else
   echo "⚠️  No services were successfully installed."
+  exit 1
+fi
+# One job asked for (launchd_install) that didn't load: say so in the exit status
+if (($# == 1)) && ((FAILED)); then
   exit 1
 fi

@@ -57,7 +57,7 @@ Phase 5: changes that wait for a person (T2).
 | Module | What |
 |---|---|
 | `plans.py` | plans in `state.db`: pending for 15 minutes (the policy's `plan_ttl`), approved or rejected once (`homelab plan approve|reject`, never a tool), run once; each bound to a hash of exactly what it will do |
-| `domains/changes.py` | the T2 changes (`service_stop`, `config_set`), each a `prepare` (reads only, gives the plan) and an `execute`; `plan_execute` prepares the change again and runs it only if the hash still matches; `plan_status`, `plan_list` |
+| `domains/changes.py` | the T2 changes (`service_stop`, `config_set`, `launchd_install`), each a `prepare` (reads only, gives the plan) and an `execute`; `plan_execute` prepares the change again and runs it only if the hash still matches; `plan_status`, `plan_list` |
 | `config.py` (`write_local`) | writes `homelab.local.yaml` and renders its `.json` and `.env`, without PyYAML, validated against the committed manifest; the old file is kept as `.bak` |
 
 ```bash

@@ -237,6 +237,10 @@
       "tier": "T2",
       "lock": "config"
     },
+    "launchd_install": {
+      "tier": "T2",
+      "lock": "service:{service}"
+    },
     "plan_execute": "T2"
   }
 }

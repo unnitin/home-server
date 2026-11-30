@@ -319,6 +319,10 @@ ACTION_SCRIPTS: dict[str, Callable[[list[str]], bool]] = {
     "scripts/services/stop_native_app.sh": lambda a: len(a) == 1
     and a[0] in _native_apps(),  # T2: service_stop, after approval
     "scripts/services/start_plex_safe.sh": lambda a: a == [],
+    # T2: launchd_install, after approval: one job, never the MCP server,
+    # Tailscale or Colima
+    "scripts/automation/configure_launchd.sh": lambda a: len(a) == 1
+    and f"io.homelab.{a[0]}" in _unloadable(),
     "scripts/services/start_jellyfin_safe.sh": lambda a: a == [],
     "scripts/media/processor.sh": lambda a: len(a) == 1 and a[0] in MEDIA_PASSES,
     "scripts/storage/setup_direct_mounts.sh": lambda a: a in ([], ["--dry-run"]),
