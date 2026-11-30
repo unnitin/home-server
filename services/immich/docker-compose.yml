@@ -1,7 +1,7 @@
 # docker-compose.yml — Immich (server + ML + Redis + Postgres w/ VectorChord)
 services:
   immich-server:
-    image: ghcr.io/immich-app/immich-server:release
+    image: ghcr.io/immich-app/immich-server:${IMMICH_VERSION:-release}
     container_name: immich-server
     depends_on:
       - redis
@@ -22,7 +22,7 @@ services:
     restart: unless-stopped
 
   immich-machine-learning:
-    image: ghcr.io/immich-app/immich-machine-learning:release
+    image: ghcr.io/immich-app/immich-machine-learning:${IMMICH_VERSION:-release}
     container_name: immich-ml
     restart: unless-stopped
 

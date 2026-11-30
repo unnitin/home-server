@@ -351,3 +351,57 @@ def test_power_ensure_fails_when_the_value_does_not_change(box):
     box.mini.cmd(["sudo", "-n", "/usr/bin/pmset", "-a", "sleep", "0"])  # "works"
     res = actions.power_ensure(dry_run=False)  # pmset -g still says 10
     assert res["status"] == "fail" and "sleep is 10" in res["checks"][0]["message"]
+
+
+# --- photos_backup_db --------------------------------------------------------------
+
+
+def test_photos_backup_db_dry_run_says_what_and_where(box):
+    folder = Path(box.m.storage.backup_root) / "immich"
+    folder.mkdir(parents=True)
+    (folder / "immich-db-20261130T070720Z-v2.1.0.sql.gz").write_bytes(b"x" * 2048)
+    res = actions.photos_backup_db(restore_test=True)
+    assert res["status"] == "ok" and res["data"]["dry_run"], res
+    steps = " ".join(res["data"]["plan"])
+    assert "pg_dumpall" in steps and "dump complete" in steps and "throwaway" in steps
+    backups = res["data"]["backups"]
+    assert backups["folder"] == str(folder)
+    assert backups["homelab"][0]["name"].startswith("immich-db-20261130")
+    assert box.submitted == []
+    assert str(box.tmp) in backups["folder"]  # never the real /Volumes
+
+
+def test_photos_backup_db_runs_the_script_as_a_job(box):
+    res = actions.photos_backup_db(dry_run=False)
+    assert res["status"] == "pending", res
+    (job,) = box.submitted
+    assert job["argv"] == ["bash", str(actions.BACKUP_SCRIPT)]
+    assert job["lock"] == "immich-db" and job["timeout"] == 1800
+    actions.photos_backup_db(restore_test=True, dry_run=False)
+    assert box.submitted[1]["argv"][-1] == "--restore-test"
+
+
+@pytest.mark.parametrize(
+    "setup, guard",
+    [
+        (lambda b: setattr(b.mini, "docker_down", True), "guard.colima.up"),
+        (lambda b: b.mini.containers_bad.add("immich-db"), "guard.immich.database"),
+        (lambda b: b.unmount("faststore"), "guard.faststore.mounted"),
+    ],
+)
+def test_photos_backup_db_needs_the_database_and_the_tier(box, setup, guard):
+    setup(box)
+    box.mini.install(box.tmp, pytest.MonkeyPatch())
+    res = actions.photos_backup_db(dry_run=False)
+    assert res["status"] == "fail" and res["data"]["refused"], res
+    assert any(c["id"] == guard and c["status"] == "fail" for c in res["checks"])
+    assert box.submitted == []
+
+
+def test_the_backup_script_takes_no_other_arguments():
+    script = str(actions.BACKUP_SCRIPT)
+    hexec.check(["bash", script])
+    hexec.check(["bash", script, "--restore-test"])
+    for extra in (["--dest", "/tmp"], ["--restore-test", "x"], ["-c"]):
+        with pytest.raises(hexec.ExecRefused):
+            hexec.check(["bash", script, *extra])

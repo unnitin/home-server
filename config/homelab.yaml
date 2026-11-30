@@ -18,6 +18,8 @@ storage:
   state_dir: "~/Library/Application Support/homelab"   # internal disk, survives a RAID failure
   log_root: /Volumes/warmstore/logs                     # module logs: <log_root>/<module>/
   launchd_log_dir: /tmp                                 # LaunchD job output, readable before warmstore mounts
+  backup_root: /Volumes/faststore/backups               # homelab's own backups (the Immich database before an
+                                                        # upgrade). The same mirror as the data: not a copy off it (D23)
   tiers:
     faststore: { mount: /Volumes/faststore, media: nvme, raid: mirror, warn_pct: 80, crit_pct: 90, use: "Photos (Immich), Plex and Jellyfin data" }
     warmstore: { mount: /Volumes/warmstore, media: ssd, raid: mirror, warn_pct: 85, crit_pct: 95, use: "Movies and TV, logs" }

@@ -76,6 +76,7 @@ ACTIONS: dict[str, Callable[..., dict[str, Any]]] = {
     "media_retry_failed": actions.media_retry_failed,
     "library_scan": actions.library_scan,
     "photos_run_job": actions.photos_run_job,
+    "photos_backup_db": actions.photos_backup_db,
     "tailscale_serve_reconcile": actions.tailscale_serve_reconcile,
     "storage_ensure_layout": actions.storage_ensure_layout,
     "power_ensure": actions.power_ensure,

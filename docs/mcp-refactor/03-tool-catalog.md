@@ -42,6 +42,7 @@
 | `media_retry_failed` | `library`, `date?`, `dry_run=true` | Move failed items back to staging and reprocess → **job** | `domains/media.py` |
 | `library_scan` | `server: enum[plex, jellyfin, both]`, `section?` | Trigger a library refresh | Plex `/library/sections/{id}/refresh`, Jellyfin `/Library/Refresh` |
 | `photos_run_job` | `job: enum[thumbnailGeneration, metadataExtraction, smartSearch, faceDetection, duplicateDetection]`, `mode: enum[missing, all]="missing"` | Kick an Immich background job | Immich `/api/jobs/{name}` |
+| `photos_backup_db` | `restore_test=false`, `dry_run=true` | **As built (2026-11-29).** Dumps Immich's database into `storage.backup_root/immich/` and checks it; with `restore_test`, restores it into a throwaway container and counts what's there. The backup `updates_apply` will require | `scripts/services/backup_immich_db.sh` (a job) |
 | `tailscale_serve_reconcile` | `dry_run=true` | Make `tailscale serve` match `remote_access.tailscale_serve`. Shows the diff when dry | `domains/network.py` (scoped sudo, see 05) |
 | `storage_ensure_layout` | `dry_run=true` | Create missing directories from the manifest (never deletes) | `scripts/storage/setup_direct_mounts.sh` (refactored to read manifest) |
 | `power_ensure` | `dry_run=true` | Reapply the 24/7 power profile | `scripts/core/ensure_power_settings.sh` |

@@ -32,7 +32,8 @@
         "crit_pct": 95,
         "use": "Cold archive"
       }
-    }
+    },
+    "backup_root": "/Volumes/faststore/backups"
   },
   "services": {
     "storage": {
