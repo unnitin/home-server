@@ -22,6 +22,21 @@ def _conn(create: bool = False):
         )
 
 
+def _not_recorded_yet(metric: str, known: list[str]) -> bool:
+    """A tier's metric the snapshots record for other tiers, never for this one:
+    the tier hasn't been mounted at a snapshot yet (warmstore while it's away)."""
+    from homelab import config
+
+    parts = metric.split(".")
+    if len(parts) != 3 or parts[0] != "storage":
+        return False
+    if parts[1] not in config.load().storage.tiers:
+        return False
+    return any(
+        k.split(".")[0] == "storage" and k.split(".")[2:] == parts[2:] for k in known
+    )
+
+
 def history_query(
     metric: str,
     since: str = "7d",
@@ -33,6 +48,14 @@ def history_query(
     if err:
         return err
     known = history.metrics(conn)
+    if metric not in known and _not_recorded_yet(metric, known):
+        tier = metric.split(".")[1]
+        return R.make(
+            [],
+            {"metric": metric, "since": since, "samples": 0, "points": []},
+            summary=f"{metric}: no samples yet: {tier} hasn't been mounted at a "
+            "snapshot (usage is recorded only while a tier is mounted)",
+        )
     if metric not in known:
         return R.error(
             f"no metric {metric!r}",

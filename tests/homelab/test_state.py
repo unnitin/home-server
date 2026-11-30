@@ -167,6 +167,17 @@ def test_an_unknown_metric_lists_the_known_ones(conn, mini, monkeypatch):
     )
 
 
+def test_a_tier_never_mounted_at_a_snapshot_has_no_samples_yet(conn, mini, monkeypatch):
+    mini.tiers["warmstore"].mounted = False
+    snap(conn, mini, "2026-11-27T10:00:00Z", monkeypatch)
+    assert "storage.warmstore.used_pct" not in history.metrics(conn)
+    r = mem_tools.history_query("storage.warmstore.used_pct")
+    assert r["status"] == "ok" and "no samples yet" in r["summary"], r
+    assert "hasn't been mounted" in r["summary"]
+    # a tier that isn't in the manifest is still unknown
+    assert mem_tools.history_query("storage.dock.used_pct")["status"] == "error"
+
+
 # --- incidents ------------------------------------------------------------------------
 
 
