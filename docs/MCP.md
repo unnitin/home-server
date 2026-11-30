@@ -111,7 +111,7 @@ From a shell: `python3 -m homelab jobs [--state running]`, `python3 -m homelab j
 
 ### Changes that need your approval (T2)
 
-Calling one changes nothing. The server works out exactly what it would do and keeps that as a **plan**: the tool returns `status: approval_required`, a `plan_id`, the steps, what becomes unavailable, how to undo it, and when it expires (15 minutes). You approve or reject it on the mini, never through a tool, so a model can't approve its own plan. Then the client calls `plan_execute`, which runs it once, and only while it's approved and unexpired. Before running, the server works the plan out again from the same arguments: if that's no longer exactly what you approved (someone changed the setting meanwhile, the service changed), it refuses and the plan fails. Only an `admin` token sees these.
+Calling one changes nothing. The server works out exactly what it would do and keeps that as a **plan**: the tool returns `status: approval_required`, a `plan_id`, the steps, what becomes unavailable, how to undo it, and when it expires (15 minutes). The server texts you the plan with a code for it (below). You approve or reject it with that code or on the mini, never through a tool, so a model can't approve its own plan. Then the client calls `plan_execute`, which runs it once, and only while it's approved and unexpired. Before running, the server works the plan out again from the same arguments: if that's no longer exactly what you approved (someone changed the setting meanwhile, the service changed), it refuses and the plan fails. Only an `admin` token sees these.
 
 | Tool | Arguments | Plans to |
 |---|---|---|
@@ -131,7 +131,33 @@ python3 -m homelab plan approve p-20261129-… # asks you first; --note is kept 
 python3 -m homelab plan reject p-20261129-…
 ```
 
-Anything that can run commands on the mini can approve, so this guards against MCP clients, not against a shell on the mini. A push notification with Approve and Reject buttons comes once a push channel is chosen (ntfy or Pushover).
+Anything that can run commands on the mini can approve, so this guards against MCP clients, not against a shell on the mini.
+
+**Approval by text.** Each new plan is texted to you over iMessage, from the mini's Messages app, with a 6-digit code that works for that plan only, and a link:
+
+```
+Home server: approve "Stop plex"?
+https :32400 on the tailnet stops answering
+It stays stopped until service_start(service='plex') or the mini restarts (its LaunchD job stays installed)
+Code 482913, until 10:30.
+https://<mini>.<tailnet>.ts.net:8765/approve/p-20261129-101500-ab12?c=482913
+```
+
+- **In the harness** (`python3 -m agent ask|chat`), after the answer, it shows the plan as the server describes it and asks for the code. The harness sends the code to the server itself, never to the model, and then runs the plan and reports what the server said. Enter leaves the plan pending, and `r` followed by the code rejects it.
+- **From the link**, on a device on your tailnet: the page shows the plan with Approve and Reject buttons. The code is in the link, so no token is needed. Approving runs nothing: the client that asked runs it with `plan_execute` before it expires (tell it that it's approved).
+- **On the mini**, `homelab plan approve` as above.
+
+The code goes to your phone only: not into the tool's result, the audit log or any model's conversation, and only its hash into the state database. Five wrong codes reject the plan. `/approve/` isn't an MCP tool, so it's in no client's tool list. Its page refuses a form posted from any other site.
+
+Set it up once, on the mini (Messages must be signed in to iMessage):
+
+```bash
+python3 -m homelab notify setup     # your phone number (+15551234567) or Apple ID email, and the link's address
+python3 -m homelab notify test      # one test text
+python3 -m homelab notify status
+```
+
+Both values go in the login Keychain, and no tool reads or changes them. The first text from each program asks on the mini's screen to let it control Messages: Terminal for `notify test`, and python3.11 for the MCP server under LaunchD, the first time a plan is made. Until that's allowed, plans are made without a text (`plan_status` shows `texted: false`) and are approved on the mini. Texts sync to every device signed into your Apple ID, Macs included, so a program on one of those Macs could read a code there.
 
 ### Record tools
 

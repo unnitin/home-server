@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 from contextlib import AsyncExitStack
 from typing import Any, Optional
+from urllib.parse import quote, urlsplit
 
 import httpx
 from mcp import ClientSession
@@ -63,6 +64,7 @@ class MCP:
         self.instructions = ""
         self._stack: Optional[AsyncExitStack] = None
         self._session: Optional[ClientSession] = None
+        self._http: Optional[httpx.AsyncClient] = None
         self._tools: Optional[list[Json]] = None
 
     async def __aenter__(self) -> "MCP":
@@ -76,6 +78,7 @@ class MCP:
                     follow_redirects=True,
                 )
             )
+            self._http = http
             read, write, _ = await self._stack.enter_async_context(
                 streamable_http_client(self.url, http_client=http)
             )
@@ -127,6 +130,37 @@ class MCP:
         except Exception as err:  # a protocol error: report it like a tool error
             return {"status": "error", "summary": f"{name}: {_why(err)}"[:500]}
         return envelope(result)
+
+    def approval_url(self, plan_id: str) -> str:
+        parts = urlsplit(self.url)
+        return f"{parts.scheme}://{parts.netloc}/approve/{quote(plan_id)}"
+
+    async def decide(self, plan_id: str, code: str, approve: bool = True) -> Json:
+        """Approve or reject a plan with the code the server texted the person.
+
+        This is the server's /approve endpoint, outside MCP: no model can call
+        it, and the code never goes into the model's conversation. Returns
+        {"ok": bool, "state": ..., "error": ...}.
+        """
+        assert self._http is not None
+        url = self.approval_url(plan_id)
+        body = {
+            "code": code,
+            "decision": "approve" if approve else "reject",
+            "via": "harness",
+        }
+        try:
+            r = await self._http.post(url, json=body)
+        except httpx.HTTPError as err:
+            return {"ok": False, "error": f"can't reach {url}: {_why(err)}"}
+        try:
+            out = r.json()
+        except ValueError:
+            out = None
+        if not isinstance(out, dict):
+            out = {"ok": False, "error": f"HTTP {r.status_code} from {url}"}
+        out.setdefault("ok", r.status_code == 200)
+        return out
 
 
 def _why(err: BaseException) -> str:

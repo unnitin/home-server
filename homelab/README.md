@@ -56,7 +56,8 @@ Phase 5: changes that wait for a person (T2).
 
 | Module | What |
 |---|---|
-| `plans.py` | plans in `state.db`: pending for 15 minutes (the policy's `plan_ttl`), approved or rejected once (`homelab plan approve|reject`, never a tool), run once; each bound to a hash of exactly what it will do |
+| `plans.py` | plans in `state.db`: pending for 15 minutes (the policy's `plan_ttl`), approved or rejected once (with the code texted for it, or `homelab plan approve|reject`; never a tool), run once; each bound to a hash of exactly what it will do. A code's hash never leaves this module, and 5 wrong codes reject the plan |
+| `notify.py`, `adapters/imessage.py` | texts each new plan with its code and the `/approve` link, over iMessage from the mini's Messages app (a fixed AppleScript, `adapters/send_imessage.applescript`); the recipient and the link's address are in the Keychain (`homelab notify setup`) |
 | `domains/changes.py` | the T2 changes (`service_stop`, `config_set`, `launchd_install`), each a `prepare` (reads only, gives the plan) and an `execute`; `plan_execute` prepares the change again and runs it only if the hash still matches; `plan_status`, `plan_list` |
 | `config.py` (`write_local`) | writes `homelab.local.yaml` and renders its `.json` and `.env`, without PyYAML, validated against the committed manifest; the old file is kept as `.bak` |
 
@@ -69,6 +70,8 @@ python3 -m homelab tool service_restart service=jellyfin          # a dry run: t
 python3 -m homelab jobs                           # long-running jobs
 python3 -m homelab plan list                      # changes waiting for your approval
 python3 -m homelab plan approve p-20261129-…      # asks you first
+python3 -m homelab notify setup                   # who gets approval texts (iMessage)
+python3 -m homelab notify test                    # one test text
 python3 -m homelab audit                          # what MCP clients called
 ```
 

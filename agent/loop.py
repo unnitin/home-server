@@ -111,6 +111,7 @@ class Step:
     dry_run: bool = False
     job_id: str = ""
     plan_id: str = ""
+    texted: bool = False  # the server texted the plan's code to the person
 
 
 @dataclass
@@ -137,6 +138,12 @@ class Run:
                 out.append(f"{s.tool}: dry run, nothing changed. {s.summary}")
             elif s.status == "pending" and s.job_id:
                 out.append(f"{s.tool}: job {s.job_id} started. {s.summary}")
+            elif s.status == "approval_required" and s.plan_id and s.texted:
+                out.append(
+                    f"{s.tool}: nothing has changed. {s.summary}. A code for it was "
+                    "texted to you: enter it when asked, open the text's link, or "
+                    f"on the mini: python3.11 -m homelab plan approve {s.plan_id}"
+                )
             elif s.status == "approval_required" and s.plan_id:
                 out.append(
                     f"{s.tool}: nothing has changed. {s.summary}. To let it run, "
@@ -219,6 +226,7 @@ def _step(call: ToolCall, env: Json) -> Step:
         # the envelope carries them at the top (homelab_mcp Envelope)
         job_id=str(env.get("job_id") or data.get("job_id") or ""),
         plan_id=str(env.get("plan_id") or ""),
+        texted=isinstance(data.get("plan"), dict) and bool(data["plan"].get("texted")),
     )
 
 

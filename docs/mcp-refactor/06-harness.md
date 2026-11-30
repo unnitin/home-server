@@ -79,8 +79,9 @@ The toolset is enforced on the **server** through the token's scope (05). The ha
              injected as clearly-labeled DATA so even weak models start informed
 2. Model turn → tool calls (≤ max parallel per profile)
 3. Execute via MCP. For each result:
-     status=approval_required → approval.py shows plan to the human (y/N) → POST /approve
-                               → then lets the model call plan_execute(plan_id)
+     status=approval_required → approval.py shows plan to the human, asks for the texted code
+                               → POST /approve (the code never enters the conversation)
+                               → then runs plan_execute(plan_id) itself and reports the envelope
      status=pending (job)     → loop may poll job_status with backoff, or end turn with job_id
 4. Context compaction when over budget:
      replace older tool results with their envelope {status, summary, hints}  (data dropped)
@@ -89,6 +90,8 @@ The toolset is enforced on the **server** through the token's scope (05). The ha
 6. On exit: if an incident was resolved this session, ask the model for a
    root_cause/resolution summary, show it to the human, write via incident_resolve.
 ```
+
+**As built (2026-11-29): step 3** (`agent/approval.py`). The server texts you the plan's code (05). After the run's answer, `ask` and `chat` show each plan the run made, as `plan_status` describes it, and ask for the code. It goes to the server's `/approve` endpoint (`MCP.decide`), outside MCP, so it's never in the model's messages or the chat history. Once the plan is approved, the harness calls `plan_execute` itself instead of leaving it to the model, because the local model may not call it, or may say it ran when it didn't (09). Enter leaves the plan pending, and Enter again after approving it from the link or on the mini runs it. Nobody is asked under `--json`, through a pipe, or in a headless run or an eval.
 
 ## Modes
 

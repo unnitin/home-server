@@ -40,14 +40,15 @@ def env_name(name: str) -> str:
     return "HOMELAB_SECRET_" + name.upper()
 
 
-def get(name: str) -> Optional[str]:
-    """The secret, or None if it isn't set."""
+def get(name: str, fresh: bool = False) -> Optional[str]:
+    """The secret, or None if it isn't set. `fresh` reads the Keychain again:
+    for a value set while this process runs (the server's notify settings)."""
     _check(name)
     from_env = os.environ.get(env_name(name))
     if from_env:
         redact.register(from_env)
         return from_env
-    if name in _cache:
+    if name in _cache and not fresh:
         return _cache[name]
     r = hexec.run(
         ["security", "find-generic-password", "-s", SERVICE, "-a", name, "-w"],

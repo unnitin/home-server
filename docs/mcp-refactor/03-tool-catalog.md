@@ -51,7 +51,7 @@
 
 Each T2 tool returns `status: approval_required` with a `plan_id`, a human-readable plan, a rollback plan and an expiry. Execution happens only through `plan_execute(plan_id)` after a human approves (see 05).
 
-**As built (2026-11-29):** `service_stop`, `config_set`, `launchd_install`, `plan_execute`, `plan_status` and `plan_list`, with approval on the mini's command line (`homelab plan approve`) until a push channel is chosen.
+**As built (2026-11-29):** `service_stop`, `config_set`, `launchd_install`, `plan_execute`, `plan_status` and `plan_list`, with approval by the code texted with each plan (the harness, or the text's link to `/approve`) or on the mini's command line (`homelab plan approve`).
 - `config_set` takes the tier thresholds and `host.name` only, as an enum from the manifest.
 - `launchd_install` takes a `service`, not a label and an action. It installs and loads the job again; unloading is `service_stop`.
 - The rest of this table waits for the container work (`updates_*`, `photos_*`).

@@ -2,10 +2,12 @@
 
 Calling a T2 tool changes nothing. `propose` works out exactly what the change
 would do (its `prepare` half), stores that as a plan, and answers
-`approval_required` with the plan's id, steps, effects and rollback. A person
-approves it out of band, never through a tool:
+`approval_required` with the plan's id, steps, effects and rollback, and texts
+the person a code for it (homelab/notify.py). They approve it out of band,
+never through a tool: with that code (the harness, or the text's link to
+/approve), or on the mini:
 
-    python3 -m homelab plan approve p-20261129-101500-ab12      # on the mini
+    python3 -m homelab plan approve p-20261129-101500-ab12
 
 `plan_execute(plan_id)` then prepares the change again from the same arguments
 and runs it (its `execute` half) only if that still gives exactly what was
@@ -29,7 +31,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Optional, Union
 
-from homelab import audit, config, jobs, plans, policy
+from homelab import audit, config, jobs, notify, plans, policy
 from homelab import result as R
 from homelab.adapters import launchd
 from homelab.domains import actions
@@ -520,6 +522,8 @@ def plan_view(p: dict[str, Any]) -> dict[str, Any]:
     for key in ("decided_by", "decided_at", "executed_at", "job_id", "outcome"):
         if p.get(key):
             view[key] = p[key]
+    if p.get("notified"):  # never the code: it went to the person's phone only
+        view["texted"] = p["notified"] == "imessage"
     if p.get("decision_note"):
         view["note"] = R.untrusted("plan.note", p["decision_note"])
     if p.get("error"):
@@ -550,14 +554,25 @@ def propose(tool: str, **args: Any) -> dict:
         tailscale_user=getattr(client, "tailscale_user", None),
         model=getattr(client, "model", None),
     )
+    sent = notify.text_plan(p)
+    p = plans.get(p["id"])
+    if sent["texted"]:
+        how = (
+            "Nothing has changed. A code for this plan was texted to the person "
+            "who approves: they approve it with that code (in the harness or the "
+            "text's link), or on the mini: " + APPROVE.format(id=p["id"])
+        )
+    else:
+        how = "Nothing has changed. A person approves it on the mini: " + (
+            APPROVE.format(id=p["id"])
+        )
     res = R.make(
         [c for c in prepared.checks if c["status"] != "ok"],
         {"plan": plan_view(p)},
         summary=f"Needs approval: {prepared.summary.lower()} (plan {p['id']}, "
         f"until {_clock(p['expires_at'])})",
         hints=[
-            "Nothing has changed. A person approves it on the mini: "
-            + APPROVE.format(id=p["id"]),
+            how,
             f"Once it's approved, call plan_execute(plan_id='{p['id']}') before it "
             "expires",
         ],
@@ -655,7 +670,14 @@ def plan_status(plan_id: str) -> dict:
         "executed": "ok",
     }.get(p["state"], "fail")
     hints = {
-        "pending": ["A person approves it on the mini: " + APPROVE.format(id=p["id"])],
+        "pending": [
+            (
+                "A person approves it with the code texted to them, or on the mini: "
+                if p.get("has_code")
+                else "A person approves it on the mini: "
+            )
+            + APPROVE.format(id=p["id"])
+        ],
         "approved": [f"Call plan_execute(plan_id='{p['id']}') before it expires"],
         "expired": ["Ask for a new plan: call the tool again"],
     }.get(p["state"], [])

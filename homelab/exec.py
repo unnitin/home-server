@@ -49,6 +49,7 @@ PROGRAMS: dict[str, tuple[str, ...]] = {
     "docker": tuple(f"{d}/docker" for d in BREW),
     "launchctl": ("/bin/launchctl",),
     "lsof": ("/usr/sbin/lsof",),
+    "osascript": ("/usr/bin/osascript",),
     "pmset": ("/usr/bin/pmset",),
     "ps": ("/bin/ps",),
     # The interpreter running this code, for its own supervisors and jobs.
@@ -361,6 +362,20 @@ def _bash(args: Sequence[str]) -> bool:
 JOB_ID = re.compile(r"^j-\d{8}-\d{6}-[0-9a-f]{4}$")
 
 
+def _osascript(args: Sequence[str]) -> bool:
+    """Only the iMessage script, with a recipient and a text: never -e, never
+    another script (homelab/adapters/imessage.py)."""
+    from homelab.adapters import imessage
+
+    return (
+        len(args) == 3
+        and args[0] == str(imessage.SCRIPT)
+        and imessage.valid_recipient(args[1])
+        and 0 < len(args[2]) <= imessage.MAX_TEXT
+        and "\0" not in args[2]
+    )
+
+
 def _python(args: Sequence[str]) -> bool:
     """Only this package's own commands: a job's supervisor, the log bundle."""
     if len(args) == 4 and tuple(args[:3]) == ("-m", "homelab", "job-run"):
@@ -378,6 +393,7 @@ RULES: dict[str, Callable[[Sequence[str]], bool]] = {
     "docker": _docker,
     "launchctl": _launchctl,
     "lsof": _anything,
+    "osascript": _osascript,
     "pmset": _pmset,
     "ps": _ps,
     "python": _python,
