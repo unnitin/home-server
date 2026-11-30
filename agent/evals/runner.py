@@ -149,14 +149,19 @@ def score(
     return fails
 
 
+# The small toolset with what each scope may do: core_ops adds the everyday
+# actions, core_admin the changes that need approval too.
+SMALL = {"ops": "core_ops", "admin": "core_admin"}
+
+
 async def _run_one(
     profile: profiles.Profile, sc: Scenario, make_model: Callable = ChatModel
 ) -> tuple[loop.Run, list[Json]]:
     from agent.evals.world import world
 
     toolset = sc.toolset if sc.toolset is not None else (profile.toolset or None)
-    if sc.scope == "ops" and toolset == "core":
-        toolset = "core_ops"  # the small set, with the everyday actions
+    if toolset == "core":
+        toolset = SMALL.get(sc.scope, toolset)
     if sc.task:
         return await _run_task(profile, sc, make_model)
     with world(sc.world, scope=sc.scope, toolset=toolset) as w:

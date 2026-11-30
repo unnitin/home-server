@@ -47,7 +47,8 @@ homelab/        → control plane (depends on: config; runs scripts/ and diagnos
                   config, exec (every subprocess), redact, secrets (Keychain)
                   policy (config/policy.yaml), auth (tokens), audit, jobs, sudoers, bundle
                   adapters/ (diskutil, launchctl, tailscale, docker, brew, system, the service APIs)
-                  domains/ (what the tools answer; actions.py: the T1 actions), state/ (state.db),
+                  domains/ (what the tools answer; actions.py: the T1 actions; changes.py:
+                  the T2 changes), plans (approval), state/ (state.db),
                   context/ (docs, topology)
                   tools.py (the tools by name), cli.py (`python3 -m homelab …`)
 homelab_mcp/    → MCP server: registers homelab's tools, health_check over diagnostics/, the
@@ -158,6 +159,7 @@ The Python LaunchD runs (`/opt/homebrew/bin/python3.11`) has pydantic but no PyY
 - **A new tool:** the domain function, an entry in `homelab/tools.py` (`TOOLS` reads, `WRITES` adds records to the state database), its tier in `config/policy.yaml` (then `python3 -m homelab config render`: the server won't start with a registered tool missing from the policy), its registration in `homelab_mcp/mcp_server.py` with a "what · when · returns" description and enums from the manifest, then refresh the committed surface: `UPDATE_TOOL_SNAPSHOT=1 pytest tests/unit/test_schema_portability.py`. Keep parameters flat: primitives, enums, arrays of them, `T | None`. A one-value `Literal` becomes `const`, which Gemini rejects.
 - **Long-running work is a job** (`homelab.jobs.submit`): the tool returns `status: pending` with a `job_id` at once, and a detached supervisor runs the argv through `homelab.exec`, so it survives a server restart. Give it a lock key (`media`, `service:<name>`) so two can't collide. A script can report `::progress N`, `::stage NAME` and `::result {json}` lines. In tests, the only job that runs is `tests/fixtures/jobs/steps.sh`.
 - **T1 actions** go in `ACTIONS` in `homelab/tools.py`, take `dry_run: bool = True`, and say exactly what they would do when dry.
+- **T2 changes** go in `CHANGES` in `homelab/domains/changes.py` and `PLANNED` in `homelab/tools.py`: a `prepare` that only reads and returns exactly what will run (`bound`, with the steps, effects and rollback a person reads), and an `execute` that does exactly `bound`. The call makes a plan (`approval_required`); a person approves it on the mini (`homelab plan approve`), and `plan_execute` prepares it again and runs it only if `bound` hashes the same. No tool approves or rejects a plan.
 - **The state database** (`state.db`, under the manifest's `storage.state_dir` on the internal disk) changes only through migrations in `homelab/state/migrations/`, numbered and applied whole.
 
 ### The harness (`agent/`)

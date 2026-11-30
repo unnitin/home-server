@@ -11,7 +11,8 @@
     },
     "T2": {
       "approval": "out_of_band",
-      "plan_ttl": "15m"
+      "plan_ttl": "15m",
+      "rate_limit": "10/min"
     }
   },
   "scopes": {
@@ -86,6 +87,32 @@
       "media_process",
       "power_ensure",
       "tailscale_serve_reconcile"
+    ],
+    "core_admin": [
+      "system_overview",
+      "health_check",
+      "storage_status",
+      "service_status",
+      "service_logs",
+      "launchd_jobs",
+      "tailscale_status",
+      "media_staging_list",
+      "photos_stats",
+      "memory_recall",
+      "incident_list",
+      "runbook_get",
+      "job_status",
+      "storage_plan_recovery",
+      "service_restart",
+      "service_start",
+      "media_process",
+      "power_ensure",
+      "tailscale_serve_reconcile",
+      "service_stop",
+      "config_set",
+      "plan_status",
+      "plan_list",
+      "plan_execute"
     ]
   },
   "jobs": {
@@ -141,6 +168,8 @@
     "job_status": "T0",
     "job_logs": "T0",
     "job_list": "T0",
+    "plan_status": "T0",
+    "plan_list": "T0",
     "run_all_diagnostics": "T0",
     "quick_summary": "T0",
     "check_prereqs": "T0",
@@ -199,6 +228,15 @@
       "tier": "T1",
       "lock": "bundle"
     },
-    "job_cancel": "T1"
+    "job_cancel": "T1",
+    "service_stop": {
+      "tier": "T2",
+      "lock": "service:{service}"
+    },
+    "config_set": {
+      "tier": "T2",
+      "lock": "config"
+    },
+    "plan_execute": "T2"
   }
 }

@@ -15,7 +15,7 @@ version: 1
 tiers:
   T0: { approval: none }                                        # observe
   T1: { approval: none, dry_run_default: true, rate_limit: 10/min }  # safe, reversible actions
-  T2: { approval: out_of_band, plan_ttl: 15m }                  # changes: a person approves (Phase 5)
+  T2: { approval: out_of_band, plan_ttl: 15m, rate_limit: 10/min }  # changes: a person approves each plan
   # T3 is never exposed: see `never`.
 
 # What a token's scope sees in tools/list and may call (checked again at every
@@ -68,6 +68,34 @@ toolsets:
     - media_process
     - power_ensure
     - tailscale_serve_reconcile
+
+  # core_ops plus the changes and their plans, for a small model with an admin
+  # token. Every change still needs a person's approval.
+  core_admin:
+    - system_overview
+    - health_check
+    - storage_status
+    - service_status
+    - service_logs
+    - launchd_jobs
+    - tailscale_status
+    - media_staging_list
+    - photos_stats
+    - memory_recall
+    - incident_list
+    - runbook_get
+    - job_status
+    - storage_plan_recovery
+    - service_restart
+    - service_start
+    - media_process
+    - power_ensure
+    - tailscale_serve_reconcile
+    - service_stop
+    - config_set
+    - plan_status
+    - plan_list
+    - plan_execute
 
 jobs:
   max_running: 2          # the mini also runs Plex transcoding and Immich ML
@@ -125,6 +153,8 @@ tools:
   job_status: T0
   job_logs: T0
   job_list: T0
+  plan_status: T0
+  plan_list: T0
 
   # T0: the old text tools, kept for existing clients (each names its replacement)
   run_all_diagnostics: T0
@@ -169,3 +199,11 @@ tools:
   power_ensure: { tier: T1, lock: power }
   logs_collect: { tier: T1, lock: bundle }
   job_cancel: T1
+
+  # T2: changes. Calling one only makes a plan (approval_required); a person
+  # approves it on the mini (`homelab plan approve ID`), never through a tool,
+  # and plan_execute runs it once, before it expires, if it would still do
+  # exactly what was approved.
+  service_stop: { tier: T2, lock: "service:{service}" }
+  config_set: { tier: T2, lock: config }
+  plan_execute: T2

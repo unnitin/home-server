@@ -226,6 +226,37 @@
     "read_only": true
   },
   {
+    "name": "config_set",
+    "input": {
+      "properties": {
+        "key": {
+          "enum": [
+            "storage.tiers.faststore.warn_pct",
+            "storage.tiers.faststore.crit_pct",
+            "storage.tiers.warmstore.warn_pct",
+            "storage.tiers.warmstore.crit_pct",
+            "storage.tiers.coldstore.warn_pct",
+            "storage.tiers.coldstore.crit_pct",
+            "host.name"
+          ],
+          "title": "Key",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "value"
+      ],
+      "title": "config_setArguments",
+      "type": "object"
+    },
+    "read_only": false
+  },
+  {
     "name": "docker_containers",
     "input": {
       "properties": {},
@@ -1114,6 +1145,73 @@
     "read_only": true
   },
   {
+    "name": "plan_execute",
+    "input": {
+      "properties": {
+        "plan_id": {
+          "title": "Plan Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "plan_id"
+      ],
+      "title": "plan_executeArguments",
+      "type": "object"
+    },
+    "read_only": false
+  },
+  {
+    "name": "plan_list",
+    "input": {
+      "properties": {
+        "state": {
+          "default": "open",
+          "enum": [
+            "open",
+            "all",
+            "pending",
+            "approved",
+            "rejected",
+            "expired",
+            "executing",
+            "executed",
+            "failed"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "limit": {
+          "default": 20,
+          "maximum": 100,
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        }
+      },
+      "title": "plan_listArguments",
+      "type": "object"
+    },
+    "read_only": true
+  },
+  {
+    "name": "plan_status",
+    "input": {
+      "properties": {
+        "plan_id": {
+          "title": "Plan Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "plan_id"
+      ],
+      "title": "plan_statusArguments",
+      "type": "object"
+    },
+    "read_only": true
+  },
+  {
     "name": "power_ensure",
     "input": {
       "properties": {
@@ -1348,6 +1446,39 @@
       "type": "object"
     },
     "read_only": true
+  },
+  {
+    "name": "service_stop",
+    "input": {
+      "properties": {
+        "service": {
+          "enum": [
+            "storage",
+            "powermgmt",
+            "colima",
+            "immich",
+            "plex",
+            "jellyfin",
+            "landing",
+            "media_watcher",
+            "tailscale",
+            "updatecheck",
+            "snapshot",
+            "mcp",
+            "ollama",
+            "weekly"
+          ],
+          "title": "Service",
+          "type": "string"
+        }
+      },
+      "required": [
+        "service"
+      ],
+      "title": "service_stopArguments",
+      "type": "object"
+    },
+    "read_only": false
   },
   {
     "name": "storage_ensure_layout",

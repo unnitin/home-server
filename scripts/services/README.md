@@ -49,6 +49,11 @@ Application layer managing Jellyfin, Plex, Immich, web services, and data import
 **Usage**: `scripts/services/restart_native_app.sh plex`; run as a job by the MCP `service_restart` tool  
 **Features**: Refuses before quitting anything if the app's data tier isn't mounted. Sends TERM to every process of the app's bundle, KILL after `QUIT_TIMEOUT` seconds (default 30), then `start_native_app`. Prints `::stage`/`::progress` lines for the job runner
 
+#### **stop_native_app.sh**
+**Purpose**: Stop a native app from the manifest (Plex, Jellyfin) until it's started again  
+**Usage**: `scripts/services/stop_native_app.sh plex`; run as a job by the MCP `service_stop` tool, after a person approves the plan  
+**Features**: Unloads the app's LaunchD job first (`launchctl bootout`), so its watcher and KeepAlive don't start the app again, then quits it like `restart_native_app.sh`. `service_start` loads the job again, which starts the app; so does a restart of the mini
+
 #### **configure_plex_direct.sh**
 **Purpose**: Configure Plex to use direct mount paths (no symlinks)  
 **Usage**: Run during setup to set metadata and transcoding paths  
@@ -84,6 +89,7 @@ scripts/services/
 ├── install_plex.sh         # Plex Media Server setup
 ├── start_plex_safe.sh      # Safe Plex startup
 ├── restart_native_app.sh   # Quit and start Plex or Jellyfin (service_restart)
+├── stop_native_app.sh      # Unload the job, quit the app (service_stop, approved)
 ├── configure_plex_direct.sh # Plex direct path configuration
 ├── enable_landing.sh       # Landing page service
 ├── import_takeout.sh       # Google Takeout import

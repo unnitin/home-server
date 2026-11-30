@@ -110,6 +110,7 @@ class Step:
     summary: str
     dry_run: bool = False
     job_id: str = ""
+    plan_id: str = ""
 
 
 @dataclass
@@ -136,8 +137,15 @@ class Run:
                 out.append(f"{s.tool}: dry run, nothing changed. {s.summary}")
             elif s.status == "pending" and s.job_id:
                 out.append(f"{s.tool}: job {s.job_id} started. {s.summary}")
+            elif s.status == "approval_required" and s.plan_id:
+                out.append(
+                    f"{s.tool}: nothing has changed. {s.summary}. To let it run, "
+                    f"on the mini: python3.11 -m homelab plan approve {s.plan_id}"
+                )
             elif s.status == "approval_required":
                 out.append(f"{s.tool}: needs your approval. {s.summary}")
+            elif s.tool == "plan_execute" and s.status in ("ok", "warn"):
+                out.append(f"{s.tool}: plan {s.plan_id} ran. {s.summary}")
             elif s.status == "error" and any(m in s.summary for m in REFUSALS):
                 out.append(f"{s.tool}: refused by the server. {s.summary}")
         return out
@@ -208,7 +216,9 @@ def _step(call: ToolCall, env: Json) -> Step:
         status=str(env.get("status", "")),
         summary=str(env.get("summary", ""))[:300],
         dry_run=bool(data.get("dry_run")),
-        job_id=str(data.get("job_id") or ""),
+        # the envelope carries them at the top (homelab_mcp Envelope)
+        job_id=str(env.get("job_id") or data.get("job_id") or ""),
+        plan_id=str(env.get("plan_id") or ""),
     )
 
 

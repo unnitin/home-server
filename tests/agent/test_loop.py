@@ -9,7 +9,7 @@ import pytest
 
 from agent import loop, profiles
 from agent.mcp_client import MCP, MCPError
-from agent.models import Reply
+from agent.models import Reply, ToolCall
 from scripted import Scripted, call, say
 from homelab import audit, auth
 
@@ -267,3 +267,31 @@ def test_an_ops_token_may_offer_a_change(server):
 )
 def test_offers_a_change(text, offers):
     assert loop.offers_a_change(text) is offers
+
+
+def test_a_change_is_reported_as_waiting_for_approval(server):
+    token = auth.create("agent-admin", ["admin"])
+    model = Scripted(
+        call("service_stop", service="jellyfin"),
+        say("Jellyfin has been stopped."),  # the claim the note corrects
+    )
+    r = run(server, token, model, prompt="stop jellyfin")
+    step = r.steps[0]
+    assert step.status == "approval_required" and step.plan_id.startswith("p-")
+    (note,) = r.notes()
+    assert note.startswith("service_stop: nothing has changed.")
+    assert f"homelab plan approve {step.plan_id}" in note
+
+
+def test_job_and_plan_ids_are_read_from_the_envelope():
+    env = {
+        "status": "pending",
+        "summary": "Stopping plex: job j-1",
+        "data": {"job": {"job_id": "j-1"}},
+        "job_id": "j-1",
+        "plan_id": "p-1",
+    }
+    step = loop._step(ToolCall("c", "plan_execute", {"plan_id": "p-1"}), env)
+    assert (step.job_id, step.plan_id) == ("j-1", "p-1")
+    r = loop.Run(steps=[step])
+    assert r.notes() == ["plan_execute: job j-1 started. Stopping plex: job j-1"]

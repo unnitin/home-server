@@ -2,7 +2,9 @@
 
 TOOLS only look (T0). WRITES add to the state database: notes and incident
 records, never anything on the system itself. ACTIONS act on the system (T1):
-safe and reversible, each a dry run unless called with dry_run=False.
+safe and reversible, each a dry run unless called with dry_run=False. PLANNED
+are the changes (T2): each call makes a plan that a person approves out of
+band, and plan_execute runs an approved one.
 
 `call` never raises: a bug or an unexpected state becomes an error result
 that says what failed, so a client always gets an envelope back.
@@ -15,7 +17,8 @@ import traceback
 from typing import Any, Callable
 
 from homelab import result as R
-from homelab.domains import actions, context, curation, governance, health, logs
+from homelab.domains import actions, changes, context, curation, governance, health
+from homelab.domains import logs
 from homelab.domains import media
 from homelab.domains import memory, network
 from homelab.domains import photos
@@ -52,6 +55,8 @@ TOOLS: dict[str, Callable[..., dict[str, Any]]] = {
     "job_status": governance.job_status,
     "job_logs": governance.job_logs,
     "job_list": governance.job_list,
+    "plan_status": changes.plan_status,
+    "plan_list": changes.plan_list,
 }
 
 # Tools that write to the state database (notes, incidents), never the system.
@@ -77,7 +82,14 @@ ACTIONS: dict[str, Callable[..., dict[str, Any]]] = {
     "logs_collect": actions.logs_collect,
     "job_cancel": governance.job_cancel,
 }
-ALL = {**TOOLS, **WRITES, **ACTIONS}
+# Changes (T2): calling one makes a plan; a person approves it out of band
+# (`homelab plan approve`), and plan_execute runs it.
+PLANNED: dict[str, Callable[..., dict[str, Any]]] = {
+    "service_stop": changes.service_stop,
+    "config_set": changes.config_set,
+    "plan_execute": changes.plan_execute,
+}
+ALL = {**TOOLS, **WRITES, **ACTIONS, **PLANNED}
 
 
 def call(name: str, **kwargs: Any) -> dict[str, Any]:

@@ -37,7 +37,7 @@ output recorded on the mini (`tests/fixtures/exec/`).
 | `domains/curation.py` | the read-only curation reports: `photos_albums`, `photos_album_profile`, `photos_unsorted`, `media_items` (Plex and Jellyfin joined by file) |
 | `adapters/releases.py` | the latest Immich release on GitHub: the one call that leaves the mini (fixed URL, nothing sent) |
 | `domains/health.py` | `system_overview`, built on the above, in parallel |
-| `tools.py` | the tools by name (`TOOLS` read, `WRITES` record, `ACTIONS` act), shared by the MCP server and the CLI; a failure becomes an error result |
+| `tools.py` | the tools by name (`TOOLS` read, `WRITES` record, `ACTIONS` act, `PLANNED` plan a change), shared by the MCP server and the CLI; a failure becomes an error result |
 
 Phase 3: who may do what, and the safe actions.
 
@@ -52,6 +52,14 @@ Phase 3: who may do what, and the safe actions.
 | `domains/actions.py` | the T1 actions: dry runs by default, guards from the manifest, slow ones as jobs |
 | `domains/governance.py` | `audit_recent`, `job_status`, `job_logs`, `job_list`, `job_cancel` |
 
+Phase 5: changes that wait for a person (T2).
+
+| Module | What |
+|---|---|
+| `plans.py` | plans in `state.db`: pending for 15 minutes (the policy's `plan_ttl`), approved or rejected once (`homelab plan approve|reject`, never a tool), run once; each bound to a hash of exactly what it will do |
+| `domains/changes.py` | the T2 changes (`service_stop`, `config_set`), each a `prepare` (reads only, gives the plan) and an `execute`; `plan_execute` prepares the change again and runs it only if the hash still matches; `plan_status`, `plan_list` |
+| `config.py` (`write_local`) | writes `homelab.local.yaml` and renders its `.json` and `.env`, without PyYAML, validated against the committed manifest; the old file is kept as `.bak` |
+
 ```bash
 python3 -m homelab status                         # the overview, as text (--json for the envelope)
 python3 -m homelab tool --list                    # every tool
@@ -59,6 +67,8 @@ python3 -m homelab tool storage_status tier=warmstore
 python3 -m homelab tool service_logs service=plex lines=50 grep=error
 python3 -m homelab tool service_restart service=jellyfin          # a dry run: the plan
 python3 -m homelab jobs                           # long-running jobs
+python3 -m homelab plan list                      # changes waiting for your approval
+python3 -m homelab plan approve p-20261129-…      # asks you first
 python3 -m homelab audit                          # what MCP clients called
 ```
 

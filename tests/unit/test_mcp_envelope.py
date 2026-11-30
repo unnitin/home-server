@@ -207,6 +207,7 @@ def test_structured_tools_publish_input_and_output_schemas(server):
             "hints",
             "truncated",
             "job_id",
+            "plan_id",
         ]
 
 

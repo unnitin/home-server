@@ -42,7 +42,7 @@ Claude Desktop connects to the Mac Mini over Tailscale and calls diagnostic scri
 
 ### Structured tools (use these)
 
-They return the result envelope from [`mcp-refactor/02-architecture.md`](mcp-refactor/02-architecture.md#structured-output-contract): `status`, a summary under 200 characters, `data`, the non-OK `checks`, `hints`, `truncated` and `job_id`. Clients get it as MCP `structuredContent`, with an `outputSchema`, and as JSON text. Secrets are redacted, and a result never exceeds 8 KB.
+They return the result envelope from [`mcp-refactor/02-architecture.md`](mcp-refactor/02-architecture.md#structured-output-contract): `status`, a summary under 200 characters, `data`, the non-OK `checks`, `hints`, `truncated`, `job_id` and `plan_id`. Clients get it as MCP `structuredContent`, with an `outputSchema`, and as JSON text. Secrets are redacted, and a result never exceeds 8 KB.
 
 All of them are read-only: they look, and change nothing.
 
@@ -108,6 +108,29 @@ Work that outlasts a client's timeout (processing media, a log bundle, an app re
 | `job_cancel` (T1) | `job_id`, `dry_run=true` | Stops it: TERM, then KILL after 10 s |
 
 From a shell: `python3 -m homelab jobs [--state running]`, `python3 -m homelab jobs --cancel ID`.
+
+### Changes that need your approval (T2)
+
+Calling one changes nothing. The server works out exactly what it would do and keeps that as a **plan**: the tool returns `status: approval_required`, a `plan_id`, the steps, what becomes unavailable, how to undo it, and when it expires (15 minutes). You approve or reject it on the mini, never through a tool, so a model can't approve its own plan. Then the client calls `plan_execute`, which runs it once, and only while it's approved and unexpired. Before running, the server works the plan out again from the same arguments: if that's no longer exactly what you approved (someone changed the setting meanwhile, the service changed), it refuses and the plan fails. Only an `admin` token sees these.
+
+| Tool | Arguments | Plans to |
+|---|---|---|
+| `service_stop` | `service` | Plex/Jellyfin: unload the LaunchD job (so it doesn't start the app again), then quit the app (a job). Immich: `docker compose stop` (a job). A LaunchD job: `launchctl bootout`. Never the MCP server, Tailscale or Colima. Undo: `service_start`, which loads the job again; so does a restart of the mini |
+| `config_set` | `key`, `value` (`default` removes the override) | Change one setting in `config/homelab.local.yaml` (gitignored), and render `homelab.local.json` and `.env` from it: a tier's `warn_pct` or `crit_pct`, or `host.name`. Never a path, port, label or mapping. The plan shows the value before and after |
+| `plan_execute` | `plan_id` | Run an approved plan (above) |
+| `plan_status` (T0) | `plan_id` | `pending`, `approved`, `rejected`, `expired`, `executing`, `executed` or `failed`, with the plan |
+| `plan_list` (T0) | `state="open"`, `limit=20` | Recent plans; `open` is pending or approved |
+
+On the mini:
+
+```bash
+python3 -m homelab plan list                 # open plans
+python3 -m homelab plan show p-20261129-…    # steps, effects, undo
+python3 -m homelab plan approve p-20261129-… # asks you first; --note is kept with it
+python3 -m homelab plan reject p-20261129-…
+```
+
+Anything that can run commands on the mini can approve, so this guards against MCP clients, not against a shell on the mini. A push notification with Approve and Reject buttons comes once a push channel is chosen (ntfy or Pushover).
 
 ### Record tools
 
@@ -228,7 +251,7 @@ Every client needs a token (`python3 -m homelab token create NAME --scope ops`, 
 
 The server enforces these itself; none depends on a model following instructions (docs/mcp-refactor/05).
 
-- **Tokens and scopes.** Every request needs a bearer token. Its scope decides what `tools/list` shows and what `tools/call` allows, checked again on every call: `observe` is read-only (T0), `ops` adds the safe actions (T1), `admin` adds changes that need approval (T2, from Phase 5), `curator` sees the curation tools only. Over stdio (`mcp_server.py --stdio`, a person on the mini) the scope is `HOMELAB_MCP_SCOPE`, default `observe`.
+- **Tokens and scopes.** Every request needs a bearer token. Its scope decides what `tools/list` shows and what `tools/call` allows, checked again on every call: `observe` is read-only (T0), `ops` adds the safe actions (T1), `admin` adds changes that need approval (T2), `curator` sees the curation tools only. Over stdio (`mcp_server.py --stdio`, a person on the mini) the scope is `HOMELAB_MCP_SCOPE`, default `observe`.
 - **Tiers** are in `config/policy.yaml`, one per tool. The server won't start if a tool is missing from it. T1 calls are limited to 10 a minute per token, and act only when called with `dry_run=false`.
 - **Never exposed (T3):** creating, deleting or erasing RAID sets or disks, `setup_flags.sh`, arbitrary shell. No tool reaches them, and `homelab.exec` refuses them.
 - **Audit:** every call (refused ones too) is recorded with the token's name, the Tailscale user, the model if the client sends `X-Homelab-Model`, the redacted arguments and the outcome. `python3 -m homelab audit` or `audit_recent`.
