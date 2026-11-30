@@ -992,6 +992,15 @@ def build_server():
         return await run("config_set", key=key, value=value)
 
     @change(
+        "launchd_install",
+        "Install a service's LaunchD job from its template in launchd/ and load "
+        "it again (after a deploy changed the template). The plan shows the plist "
+        "diff and keeps the old one. Returns approval_required; then plan_execute.",
+    )
+    async def launchd_install(service: ServiceName) -> Envelope:
+        return await run("launchd_install", service=service)
+
+    @change(
         "plan_execute",
         "Run a plan a person has approved, once, before it expires. Refused if "
         "it's not approved, expired, or would no longer do exactly what was "

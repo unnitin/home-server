@@ -594,6 +594,39 @@
     "read_only": true
   },
   {
+    "name": "launchd_install",
+    "input": {
+      "properties": {
+        "service": {
+          "enum": [
+            "storage",
+            "powermgmt",
+            "colima",
+            "immich",
+            "plex",
+            "jellyfin",
+            "landing",
+            "media_watcher",
+            "tailscale",
+            "updatecheck",
+            "snapshot",
+            "mcp",
+            "ollama",
+            "weekly"
+          ],
+          "title": "Service",
+          "type": "string"
+        }
+      },
+      "required": [
+        "service"
+      ],
+      "title": "launchd_installArguments",
+      "type": "object"
+    },
+    "read_only": false
+  },
+  {
     "name": "launchd_jobs",
     "input": {
       "properties": {

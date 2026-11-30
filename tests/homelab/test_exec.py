@@ -372,6 +372,13 @@ def gui501(monkeypatch):
         (["bash", str(SCRIPTS / "services" / "stop_native_app.sh"), "jellyfin"], True),
         (["bash", str(SCRIPTS / "services" / "stop_native_app.sh"), "immich"], False),
         (["bash", str(SCRIPTS / "services" / "stop_native_app.sh")], False),
+        (["bash", str(SCRIPTS / "automation" / "configure_launchd.sh"), "plex"], True),
+        (["bash", str(SCRIPTS / "automation" / "configure_launchd.sh"), "mcp"], False),
+        (
+            ["bash", str(SCRIPTS / "automation" / "configure_launchd.sh"), "colima"],
+            False,
+        ),
+        (["bash", str(SCRIPTS / "automation" / "configure_launchd.sh")], False),
         (
             ["bash", str(SCRIPTS / "services" / "restart_native_app.sh"), "immich"],
             False,

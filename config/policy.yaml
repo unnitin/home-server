@@ -206,4 +206,5 @@ tools:
   # exactly what was approved.
   service_stop: { tier: T2, lock: "service:{service}" }
   config_set: { tier: T2, lock: config }
+  launchd_install: { tier: T2, lock: "service:{service}" }
   plan_execute: T2

@@ -59,3 +59,27 @@ render() {
     [ "$output" = "0" ]
     grep -q "$ROOT/scripts/automation/check_updates.sh" "$OUT/io.homelab.updatecheck.plist"
 }
+
+# Installing for real, with launchctl stubbed (HOMELAB_ALLOW_WORKTREE: the tests
+# may run from a worktree; nothing is loaded, the stub only records).
+install_one() {
+    [ "$(PATH="$STUBS:$PATH" command -v launchctl)" = "$STUBS/launchctl" ]
+    run env PATH="$STUBS:$PATH" TEST_MODE=0 HOMELAB_ALLOW_WORKTREE=1 \
+        LAUNCHD_PLIST_DIR="$OUT" bash "$ROOT/scripts/automation/configure_launchd.sh" "$@"
+}
+
+@test "one job: render, unload, load and enable it (launchd_install)" {
+    install_one snapshot
+    [ "$status" -eq 0 ]
+    [ -f "$OUT/io.homelab.snapshot.plist" ]
+    grep -q "^bootout gui/$(id -u) $OUT/io.homelab.snapshot.plist$" "$LAUNCHCTL_CALLS"
+    grep -q "^bootstrap gui/$(id -u) $OUT/io.homelab.snapshot.plist$" "$LAUNCHCTL_CALLS"
+    grep -q "^enable gui/$(id -u)/io.homelab.snapshot$" "$LAUNCHCTL_CALLS"
+}
+
+@test "one job that fails to load fails the run" {
+    printf '#!/usr/bin/env bash\necho "$*" >> "$LAUNCHCTL_CALLS"\n[[ "$1" == bootstrap ]] && exit 5\nexit 0\n' > "$STUBS/launchctl"
+    install_one snapshot
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"Bootstrap failed: io.homelab.snapshot"* ]] || false
+}

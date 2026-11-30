@@ -589,3 +589,105 @@ def test_plan_list_show_and_reject(box, capsys):
     assert cli.main(["plan", "list"]) == 0
     assert "No open plans" in capsys.readouterr().out
     assert cli.main(["plan", "show", "p-20990101-000000-0000"]) == 2
+
+
+# --- launchd_install -------------------------------------------------------------
+
+
+@pytest.fixture
+def agents(box, tmp_path, monkeypatch):
+    folder = tmp_path / "LaunchAgents"
+    folder.mkdir()
+    monkeypatch.setenv("LAUNCHD_PLIST_DIR", str(folder))
+    return folder
+
+
+def test_python_renders_a_plist_as_configure_launchd_does(tmp_path):
+    import subprocess
+
+    from homelab.adapters import launchd
+
+    out = tmp_path / "rendered"
+    env = {
+        "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+        "HOME": str(Path.home()),
+        "TEST_MODE": "1",
+        "LAUNCHD_PLIST_DIR": str(out),
+    }
+    script = REPO / "scripts" / "automation" / "configure_launchd.sh"
+    subprocess.run(["bash", str(script)], env=env, check=True, capture_output=True)
+    rendered = sorted(out.glob("io.homelab.*.plist"))
+    assert rendered
+    for plist in rendered:
+        assert launchd.render(plist.stem) == plist.read_text(), plist.name
+
+
+def test_launchd_install_plans_a_job_not_installed_yet(agents):
+    res = tools.call("launchd_install", service="snapshot")
+    plan = res["data"]["plan"]
+    assert res["status"] == "approval_required"
+    assert "(not installed yet)" in plan["steps"][0]
+    assert plan["rollback"] == ["service_stop(service='snapshot') unloads it again"]
+
+
+def test_launchd_install_shows_the_diff_without_the_home_folder(agents):
+    from homelab.adapters import launchd
+
+    old = launchd.render("io.homelab.snapshot").replace("<integer>900", "<integer>60")
+    (agents / "io.homelab.snapshot.plist").write_text(old)
+    res = tools.call("launchd_install", service="snapshot")
+    steps = res["data"]["plan"]["steps"]
+    assert "  - <integer>60</integer>" in steps
+    assert "  + <integer>900</integer>" in steps
+    text = json.dumps(res)
+    assert str(Path.home()) not in text and str(REPO) not in text
+    assert "kept as" in res["data"]["plan"]["rollback"][0]
+
+
+def test_launchd_install_with_nothing_to_change_makes_no_plan(agents):
+    from homelab.adapters import launchd
+
+    (agents / "io.homelab.snapshot.plist").write_text(
+        launchd.render("io.homelab.snapshot")
+    )
+    res = tools.call("launchd_install", service="snapshot")
+    assert res["status"] == "ok" and "nothing to do" in res["summary"]
+    assert plans.plans() == []
+
+
+@pytest.mark.parametrize("service", ["mcp", "tailscale", "colima"])
+def test_launchd_install_refuses_the_server_the_tailnet_and_docker(agents, service):
+    res = tools.call("launchd_install", service=service)
+    assert res["status"] == "fail" and res["data"]["refused"]
+
+
+def test_a_held_job_is_rendered_and_stays_held(agents, box):
+    box.mini.held = {"io.homelab.media.watcher"}
+    box.mini.install(box.tmp, pytest.MonkeyPatch())
+    plan = tools.call("launchd_install", service="media_watcher")["data"]["plan"]
+    assert any("held" in s for s in plan["steps"])
+    assert plan["effects"] == ["Nothing starts or stops: a held job stays held"]
+
+
+def test_an_approved_install_keeps_the_old_plist_and_runs_the_script(agents, box):
+    from homelab.adapters import launchd
+
+    old = launchd.render("io.homelab.snapshot") + "<!-- old -->\n"
+    (agents / "io.homelab.snapshot.plist").write_text(old)
+    res = run_plan(tools.call("launchd_install", service="snapshot"))
+    assert res["status"] == "pending", res
+    (job,) = box.submitted
+    assert job["argv"][1].endswith("scripts/automation/configure_launchd.sh")
+    assert job["argv"][2:] == ["snapshot"] and job["lock"] == "service:snapshot"
+    assert (changes.backup_dir() / "io.homelab.snapshot.plist").read_text() == old
+
+
+def test_an_installed_plist_changed_since_approval_is_refused(agents, box):
+    plist = agents / "io.homelab.snapshot.plist"
+    plist.write_text("<plist>one</plist>\n")
+    res = tools.call("launchd_install", service="snapshot")
+    approve(res["plan_id"])
+    plist.write_text("<plist>two</plist>\n")
+    ran = tools.call("plan_execute", plan_id=res["plan_id"])
+    assert ran["status"] == "fail" and "changed since" in ran["summary"]
+    assert box.submitted == []

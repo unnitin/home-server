@@ -22,6 +22,27 @@ def plist_dir() -> Path:
     return Path(override) if override else Path.home() / "Library" / "LaunchAgents"
 
 
+def template(label: str) -> Path:
+    from homelab import config
+
+    return config.REPO / "launchd" / f"{label}.plist"
+
+
+def render(label: str) -> str:
+    """The plist configure_launchd.sh would install for a job: its template with
+    __REPO__, __HOME__ and __USER__ filled in, as the script does."""
+    import pwd
+
+    from homelab import config
+
+    text = template(label).read_text(encoding="utf-8")
+    return (
+        text.replace("__REPO__", str(config.REPO))
+        .replace("__HOME__", os.environ.get("HOME") or str(Path.home()))
+        .replace("__USER__", pwd.getpwuid(os.getuid()).pw_name)
+    )
+
+
 def installed(label: str) -> Optional[Path]:
     """The job's rendered plist, if configure_launchd.sh has installed it."""
     path = plist_dir() / f"{label}.plist"
