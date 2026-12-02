@@ -212,6 +212,10 @@
     },
     "library_scan": "T1",
     "photos_run_job": "T1",
+    "photos_backup_db": {
+      "tier": "T1",
+      "lock": "immich-db"
+    },
     "tailscale_serve_reconcile": {
       "tier": "T1",
       "lock": "serve"

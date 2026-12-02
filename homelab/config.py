@@ -88,6 +88,14 @@ class Storage(Strict):
     log_root: str
     launchd_log_dir: str
     tiers: dict[str, Tier]
+    backup_root: Optional[str] = None  # on a tier: homelab's own backups
+
+    def tier_of(self, path: str) -> Optional[str]:
+        """The tier whose mount holds path, or None (the internal disk)."""
+        for name, tier in self.tiers.items():
+            if path == tier.mount or path.startswith(tier.mount.rstrip("/") + "/"):
+                return name
+        return None
 
 
 class Health(Strict):
@@ -278,6 +286,12 @@ class Manifest(Strict):
             for dep in svc.depends_on:
                 if dep not in services and dep not in tiers:
                     raise ValueError(f"{name} depends on unknown {dep!r}")
+        backups = self.storage.backup_root
+        mounts = {t.mount.rstrip("/") for t in tiers.values()}
+        if backups is not None and (
+            self.storage.tier_of(backups) is None or backups.rstrip("/") in mounts
+        ):
+            raise ValueError(f"backup_root is a folder on a tier: {backups!r}")
         labels = [svc.launchd for svc in services.values()]
         if len(set(labels)) != len(labels):
             raise ValueError("LaunchD labels must be unique")
@@ -403,6 +417,7 @@ def env_items(m: Manifest) -> list[tuple[str, str]]:
         (env_key("state", "dir"), m.storage.state_dir),
         (env_key("log", "root"), m.storage.log_root),
         (env_key("launchd", "log", "dir"), m.storage.launchd_log_dir),
+        (env_key("backup", "root"), m.storage.backup_root or ""),
         (env_key("tiers"), " ".join(m.storage.tiers)),
     ]
     for name, tier in m.storage.tiers.items():

@@ -194,6 +194,7 @@ tools:
   media_retry_failed: { tier: T1, lock: media }
   library_scan: T1
   photos_run_job: T1
+  photos_backup_db: { tier: T1, lock: immich-db }
   tailscale_serve_reconcile: { tier: T1, lock: serve }
   storage_ensure_layout: { tier: T1, lock: storage }
   power_ensure: { tier: T1, lock: power }

@@ -33,6 +33,15 @@ class Tier:
     used_pct: float = 40.0
 
 
+# Immich's compose services, by container name (services/immich/docker-compose.yml)
+COMPOSE_SERVICE = {
+    "immich-db": "database",
+    "immich-ml": "immich-machine-learning",
+    "immich-redis": "redis",
+    "immich-server": "immich-server",
+}
+
+
 @dataclass
 class Mini:
     tiers: dict[str, Tier] = field(default_factory=dict)
@@ -260,7 +269,7 @@ class Mini:
                 rows = [
                     {
                         "Name": c,
-                        "Service": c,
+                        "Service": COMPOSE_SERVICE[c],
                         "State": "exited" if c in self.containers_bad else "running",
                         "Health": "" if c == "immich-redis" else "healthy",
                         "Status": "Up 2 days",

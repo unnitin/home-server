@@ -29,10 +29,16 @@ def box(tmp_path, monkeypatch):
     real = config.load()
     m = real.model_copy(deep=True)
     mounted = {}
+    real_mounts = {name: tier.mount for name, tier in m.storage.tiers.items()}
     for name, tier in m.storage.tiers.items():
         tier.mount = str(tmp_path / "vol" / name)
         Path(tier.mount).mkdir(parents=True)
         mounted[tier.mount] = True
+    if m.storage.backup_root:  # never the real /Volumes
+        for name, mount in real_mounts.items():
+            if m.storage.backup_root.startswith(mount + "/"):
+                rest = m.storage.backup_root[len(mount) + 1 :]
+                m.storage.backup_root = str(tmp_path / "vol" / name / rest)
     monkeypatch.setattr(config, "load", lambda *a, **k: m)
 
     def volume(mount):

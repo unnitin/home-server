@@ -165,7 +165,21 @@ REFUSED = {
     "compose service without a folder": lambda d: d["services"]["immich"].pop(
         "compose_dir"
     ),
+    "backups on the internal disk": lambda d: d["storage"].update(
+        backup_root="/Users/someone/backups"
+    ),
+    "backups at a tier's mount point": lambda d: d["storage"].update(
+        backup_root="/Volumes/faststore"
+    ),
+    "backups beside a tier, not on it": lambda d: d["storage"].update(
+        backup_root="/Volumes/faststore-backups"
+    ),
 }
+
+
+def test_the_backup_folder_is_on_a_tier():
+    m = config.load()
+    assert m.storage.backup_root and m.storage.tier_of(m.storage.backup_root)
 
 
 @pytest.mark.parametrize("case", sorted(REFUSED))

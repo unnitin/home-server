@@ -1116,6 +1116,26 @@
     "read_only": true
   },
   {
+    "name": "photos_backup_db",
+    "input": {
+      "properties": {
+        "restore_test": {
+          "default": false,
+          "title": "Restore Test",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "default": true,
+          "title": "Dry Run",
+          "type": "boolean"
+        }
+      },
+      "title": "photos_backup_dbArguments",
+      "type": "object"
+    },
+    "read_only": false
+  },
+  {
     "name": "photos_run_job",
     "input": {
       "properties": {

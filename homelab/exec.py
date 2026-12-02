@@ -327,6 +327,9 @@ ACTION_SCRIPTS: dict[str, Callable[[list[str]], bool]] = {
     "scripts/services/start_jellyfin_safe.sh": lambda a: a == [],
     "scripts/media/processor.sh": lambda a: len(a) == 1 and a[0] in MEDIA_PASSES,
     "scripts/storage/setup_direct_mounts.sh": lambda a: a in ([], ["--dry-run"]),
+    # T1: photos_backup_db (reads the database, writes one file, and with
+    # --restore-test runs a throwaway container)
+    "scripts/services/backup_immich_db.sh": lambda a: a in ([], ["--restore-test"]),
 }
 
 

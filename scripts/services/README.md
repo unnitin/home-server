@@ -54,6 +54,11 @@ Application layer managing Jellyfin, Plex, Immich, web services, and data import
 **Usage**: `scripts/services/stop_native_app.sh plex`; run as a job by the MCP `service_stop` tool, after a person approves the plan  
 **Features**: Unloads the app's LaunchD job first (`launchctl bootout`), so its watcher and KeepAlive don't start the app again, then quits it like `restart_native_app.sh`. `service_start` loads the job again, which starts the app; so does a restart of the mini
 
+#### **backup_immich_db.sh**
+**Purpose**: Back up Immich's database into the manifest's `storage.backup_root` (`<backup_root>/immich/immich-db-<UTC time>-<version>.sql.gz`)  
+**Usage**: `scripts/services/backup_immich_db.sh [--restore-test]`; run as a job by the MCP `photos_backup_db` tool  
+**Features**: `pg_dumpall` inside the database container (its own socket, no password), gzipped to a partial file that's kept only after `gzip -t` and the dump's "dump complete" line; mode 0600 in a 0700 folder. Refuses unless the backup folder's tier is mounted (asks `diskutil`), the database container runs, and 5 GB are free. `--restore-test` restores the dump into a throwaway container from the same image (no network, no mounts, 1 GB, removed at the end) and compares its assets with the live database. Immich's own nightly dumps are left alone
+
 #### **configure_plex_direct.sh**
 **Purpose**: Configure Plex to use direct mount paths (no symlinks)  
 **Usage**: Run during setup to set metadata and transcoding paths  

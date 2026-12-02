@@ -937,6 +937,17 @@ def build_server():
         return await run("photos_run_job", job=job, mode=mode, dry_run=dry_run)
 
     @act(
+        "photos_backup_db",
+        "Back up Immich's database (pg_dumpall, checked before it's kept) into the "
+        "backup folder, as a job; restore_test=true also restores it into a "
+        "throwaway container and counts what's there. Dry run lists the backups.",
+    )
+    async def photos_backup_db(
+        restore_test: bool = False, dry_run: bool = True
+    ) -> Envelope:
+        return await run("photos_backup_db", restore_test=restore_test, dry_run=dry_run)
+
+    @act(
         "tailscale_serve_reconcile",
         "Add the tailnet mappings the manifest declares that are missing or point "
         "elsewhere, once their backend answers. Never removes one, never Funnel. "

@@ -91,6 +91,7 @@ Safe, reversible actions for `ops` tokens. Each is a **dry run unless called wit
 | `media_retry_failed` | `library`, `date`, `dry_run=true` | Moves failed files back to that library's staging and processes it; never overwrites |
 | `library_scan` | `server="both"`, `dry_run=true` | Plex and/or Jellyfin library scan. Refused while the media tier is unmounted |
 | `photos_run_job` | `job`, `mode="missing"`, `dry_run=true` | Starts an Immich job (thumbnails, metadata, smart search, faces, duplicates) |
+| `photos_backup_db` | `restore_test=false`, `dry_run=true` | Backs up Immich's database into `storage.backup_root` (`/Volumes/faststore/backups/immich/`), as a job: `pg_dumpall` inside its container, kept only once `gzip -t` passes and the dump ends with "dump complete". `restore_test=true` also restores it into a throwaway Postgres container (no network, no mounts, 1 GB, removed after) and counts its assets, albums and people. Immich keeps running. The dry run lists the backups and Immich's latest nightly dump. The folder is on the same mirror as the photos: it covers a bad upgrade, not losing the disks (D23) |
 | `tailscale_serve_reconcile` | `dry_run=true` | Adds missing tailnet mappings from the manifest once their backend answers. Never removes one, never Funnel |
 | `storage_ensure_layout` | `dry_run=true` | Creates the manifest's missing folders on mounted tiers; never deletes |
 | `power_ensure` | `dry_run=true` | Puts drifted power settings back, with the scoped sudo rule (`sudo scripts/core/install_sudoers.sh`) |

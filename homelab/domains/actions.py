@@ -24,7 +24,8 @@ from typing import Any, Optional
 from homelab import config, jobs, policy
 from homelab import exec as hexec
 from homelab import result as R
-from homelab.adapters import diskutil, immich_api, jellyfin_api, launchd, plex_api
+from homelab.adapters import diskutil, docker, immich_api, jellyfin_api, launchd
+from homelab.adapters import plex_api
 from homelab.adapters import http as hhttp
 from homelab.adapters import system, tailscale
 from homelab.adapters.service_api import ApiError
@@ -673,6 +674,123 @@ def photos_run_job(job: str, mode: str = "missing", dry_run: bool = True) -> dic
         [],
         {"job": job, "mode": mode},
         summary=f"Immich {job} started on " f"{what}; photos_stats shows the backlog",
+    )
+
+
+BACKUP_SCRIPT = REPO / "scripts" / "services" / "backup_immich_db.sh"
+BACKUPS_SHOWN = 5
+
+
+def _files(folder: Path, pattern: str) -> list[dict]:
+    """Files in folder matching pattern, newest first: name, MB, when."""
+    from datetime import datetime, timezone
+
+    try:
+        found = sorted(folder.glob(pattern), key=lambda f: f.stat().st_mtime)
+    except OSError:
+        return []
+    out = []
+    for f in reversed(found):
+        st = f.stat()
+        when = datetime.fromtimestamp(st.st_mtime, timezone.utc)
+        out.append(
+            {
+                "name": f.name,
+                "mb": round(st.st_size / 1024 / 1024),
+                "at": when.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            }
+        )
+    return out
+
+
+def immich_db_container(m: config.Manifest) -> Optional[docker.Container]:
+    """The Immich compose project's database container (service `database`)."""
+    svc = m.services.get("immich")
+    if not svc or not svc.compose_dir:
+        return None
+    project = docker.compose_ps(REPO / svc.compose_dir / "docker-compose.yml")
+    return next((c for c in project.containers if c.service == "database"), None)
+
+
+def immich_backups(m: config.Manifest) -> dict:
+    """homelab's Immich database backups, and Immich's own nightly dumps."""
+    root = m.storage.backup_root
+    library = Path(m.storage.tiers[m.photos.tier].mount) / m.photos.library
+    return {
+        "folder": f"{root}/immich" if root else None,
+        "homelab": _files(Path(root) / "immich", "immich-db-*.sql.gz")[:BACKUPS_SHOWN]
+        if root
+        else [],
+        "immich_nightly": _files(library / "backups", "immich-db-backup-*.sql.gz")[:1],
+    }
+
+
+def photos_backup_db(restore_test: bool = False, dry_run: bool = True) -> dict:
+    """Back up Immich's database into the manifest's backup folder (a job)."""
+    m = config.load()
+    root = m.storage.backup_root
+    if not root:
+        return R.error("the manifest has no storage.backup_root")
+    tier = m.storage.tier_of(root)
+    if tier is None:
+        return R.error(f"the backup folder {root} is on no tier in the manifest")
+    checks = guard_checks(m, [tier, m.photos.tier, "colima"])
+    if not _guards_fail(checks):
+        db = immich_db_container(m)
+        up = db is not None and db.state == "running"
+        checks.append(
+            R.check(
+                "guard.immich.database",
+                "ok" if up else "fail",
+                f"{db.name} is running" if up else "Immich's database isn't running",
+                "immich",
+            )
+        )
+    if _guards_fail(checks):
+        return _refused(
+            "photos_backup_db",
+            "Immich's database must be running, with its tier and the backup "
+            "folder's mounted",
+            checks=checks,
+        )
+    steps = [
+        "pg_dumpall inside Immich's database container (its own socket, no "
+        f"password), gzipped, into {root}/immich/immich-db-<time>-<version>.sql.gz",
+        "Check it before it's kept: gzip -t, and the dump's 'dump complete' line",
+    ]
+    if restore_test:
+        steps.append(
+            "Restore it into a throwaway Postgres container (the same image, no "
+            "network, 1 GB, removed after) and count its assets, albums and people "
+            "against the live database"
+        )
+    steps.append("Immich keeps running; its own nightly dumps are left alone")
+    backups = immich_backups(m)
+    if dry_run:
+        latest = (backups["homelab"] or backups["immich_nightly"] or [{}])[0]
+        size = f", about {latest['mb']} MB" if latest.get("mb") else ""
+        return _plan(
+            "photos_backup_db",
+            f"Would back up Immich's database{size}"
+            + (" and test a restore" if restore_test else ""),
+            steps,
+            {"backups": backups},
+            checks=checks,
+        )
+    argv = ["bash", str(BACKUP_SCRIPT), *(["--restore-test"] if restore_test else [])]
+    job = jobs.submit(
+        "photos_backup_db",
+        argv,
+        tool="photos_backup_db",
+        args={"restore_test": restore_test},
+        lock=_lock("photos_backup_db", {}),
+        timeout=1800,
+    )
+    return _started(
+        job,
+        f"Backing up Immich's database: job {job['id']}",
+        {"folder": backups["folder"]},
+        checks,
     )
 
 
