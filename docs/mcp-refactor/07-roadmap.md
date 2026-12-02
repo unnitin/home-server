@@ -259,7 +259,26 @@ Each phase ships on its own, keeps every existing LaunchD job working, and ends 
 - Container work started 2026-11-29, with your go-ahead. Backups go to a new folder, `/Volumes/faststore/backups` (`storage.backup_root`, mode 0700), as you chose. It's the same mirror as the photos, so it covers a bad upgrade or migration, not losing the disks or the enclosure (D23 stays open).
 - Built: `photos_backup_db` (T1, a job, `scripts/services/backup_immich_db.sh`), the backup `updates_apply` will require. The first backup and restore test, run on the mini on 2026-11-29: 372 MB in 83 s, restored into a throwaway container with 58,343 assets, 132 albums and 2,489 people, the same as the live database. The two restore errors were the expected ones about the `postgres` role.
 - Built: the Immich version pin. Your compose edit (`${IMMICH_VERSION:-release}`) is committed as it was, and `.env.example` pins `IMMICH_VERSION=v2.1.0`, the version running.
-- Next: `updates_apply` and `updates_rollback` (T2), the Takeout job, and the update job that only makes plans.
+- Built: `updates_apply` and `updates_rollback` (T2, Immich only so far), with `scripts/services/update_immich.sh`, `rollback_immich.sh` and `lib/immich.sh`.
+  - The upgrade backs up first and stops if the backup fails. It changes only the `IMMICH_VERSION` line of `.env`, puts it back if the pull fails, and recreates the server and ML but never the database or Redis.
+  - The rollback needs a backup made at the old version. It backs up the database as it is now, then renames the database folder aside (never deleting it), restores the old dump and starts the old version. It puts everything back if any step fails.
+  - Tested with 26 Python and 11 bats tests.
+- Built: `tests/e2e/immich/sandbox.sh`, the upgrade and rollback rehearsed on a copy of the database next to the live Immich (its own project, ports, folders and memory caps), with a watchdog on the live one. **What it found (2026-11-30):**
+  - Immich v2.7.5 upgrades a copy of the v2.1.0 database and keeps all 58,343 assets.
+  - With the database on a faststore folder (a virtiofs bind mount from macOS into Colima's VM, as the live one is), Postgres failed twice in two runs. During the migrations or right after them, it got "Permission denied" for a file it was about to create, instead of "no such file". The first run ended earlier, killed by the sandbox's own 1 GB memory cap.
+  - With the database on a Docker volume (ext4 on Colima's own disk), the same upgrade and a backup right after it passed, with no errors.
+  - The live database has logged no such error in three weeks of normal use. It seems to take the burst of new files a migration makes.
+  - So an upgrade of the live Immich, whose database is on that mount, could fail partway. The rollback hasn't run end to end yet for the same reason.
+- Decided 2026-12-01: move the live database onto a Docker volume before any upgrade. Built: `photos_db_move` (T2, `scripts/services/move_immich_db.sh`).
+  - The compose file now mounts the database from the volume named by `IMMICH_DB_VOLUME` in `.env`. The default, `immich-db-faststore`, is today's folder as a volume, a bind.
+  - The move and the rollback each restore into a new volume and switch that line. The volume switched away from is kept, and nothing is renamed or deleted.
+  - `updates_apply` refuses while the database is still on the folder.
+- Rehearsed 2026-12-01 (`tests/e2e/immich/sandbox.sh`, a copy beside the live Immich): the folder, then its own volume, then v2.7.5, then back to v2.1.0. All 14 checks passed in 342 s.
+  - All 58,343 assets were kept at every step, with no permission errors on the volume.
+  - The folder was left as it was, and the volume switched away from was kept.
+  - A backup was taken before each step, and the live Immich was untouched.
+- Not done on the live Immich yet: the deploy (it creates the `immich-db-faststore` volume and changes nothing else), then the move, which you approve.
+- Next: the Takeout job, and the update job that only makes plans.
 
 **Acceptance:** an Immich upgrade end-to-end from a non-Claude model, with the approval arriving by text, a DB backup taken, and a rollback tested. A plan with changed args or past its expiry is rejected.
 

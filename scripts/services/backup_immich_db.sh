@@ -22,6 +22,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../core/environment.sh
 source "${SCRIPT_DIR}/../core/environment.sh"
+# shellcheck source=lib/immich.sh
+source "${SCRIPT_DIR}/lib/immich.sh"
 
 RESTORE_TEST=false
 case "${1:-}" in
@@ -30,7 +32,7 @@ case "${1:-}" in
     *) log_error "usage: backup_immich_db.sh [--restore-test]"; exit 2 ;;
 esac
 
-DB_CONTAINER="${IMMICH_DB_CONTAINER:-immich-db}"
+DB_CONTAINER="$IMMICH_DB_CONTAINER"
 ROOT="${HOMELAB_BACKUP_ROOT:-}"
 [[ -n "$ROOT" ]] || { log_error "the manifest has no storage.backup_root"; exit 1; }
 DEST="$ROOT/immich"
@@ -38,11 +40,7 @@ MIN_FREE_GB=5
 
 # The tier holding the backup folder must be mounted: a folder under /Volumes
 # isn't proof (an unmounted tier leaves an empty mount point on the internal disk).
-tier_mount=""
-for tier in ${HOMELAB_TIERS:-}; do
-    mount=$(homelab_tier_mount "$tier")
-    if [[ "$ROOT" == "$mount"/* ]]; then tier_mount="$mount"; fi
-done
+tier_mount=$(immich_tier_mount_of "$ROOT")
 [[ -n "$tier_mount" ]] || { log_error "$ROOT is on no tier in the manifest"; exit 1; }
 homelab_is_mounted "$tier_mount" || { log_error "$tier_mount is not mounted"; exit 1; }
 
@@ -57,7 +55,7 @@ if [[ "${free_kb:-0}" -lt $((MIN_FREE_GB * 1024 * 1024)) ]]; then
 fi
 
 # The version goes in the name: a dump restores into the version that made it.
-image=$(docker inspect -f '{{.Config.Image}}' immich-server 2>/dev/null || true)
+image=$(docker inspect -f '{{.Config.Image}}' "$IMMICH_SERVER_CONTAINER" 2>/dev/null || true)
 version="${image##*:}"
 [[ "$version" == v* ]] || version="unknown"
 
@@ -92,12 +90,6 @@ bytes=$(stat -f %z "$final")
 log_info "Kept $final ($((bytes / 1024 / 1024)) MB)"
 echo "::progress 75"
 
-count() {  # count CONTAINER TABLE: rows in public.TABLE, or empty if there's none
-    docker exec "$1" psql -U postgres -d immich -tAc \
-        "SELECT CASE WHEN to_regclass('public.$2') IS NULL THEN '' ELSE (SELECT count(*)::text FROM public.$2) END" \
-        2>/dev/null | tr -d '[:space:]'
-}
-
 restored_assets="" restored_albums="" restored_people="" live_assets=""
 if $RESTORE_TEST; then
     echo "::stage restore-test"
@@ -107,28 +99,12 @@ if $RESTORE_TEST; then
         -e POSTGRES_USER=postgres -e POSTGRES_DB=immich \
         -e POSTGRES_PASSWORD="$(openssl rand -hex 16)" \
         "$db_image" >/dev/null
-    # The image's first start runs a temporary server for its init, then the
-    # real one: wait for the init to finish, then for the server.
-    ready=false
-    for _ in $(seq 1 90); do
-        if docker logs "$test_name" 2>&1 | grep -q "init process complete" &&
-            docker exec "$test_name" pg_isready -U postgres >/dev/null 2>&1; then
-            ready=true
-            break
-        fi
-        sleep 2
-    done
-    $ready || { log_error "the throwaway database didn't start"; exit 1; }
-    # Immich's own restore step: the dump clears search_path, which the vector
-    # extensions need (immich.app/docs/administration/backup-and-restore).
-    gzip -dc "$final" \
-        | sed "s/SELECT pg_catalog.set_config('search_path', '', false);/SELECT pg_catalog.set_config('search_path', 'public, pg_catalog', true);/g" \
-        | docker exec -i "$test_name" psql -q -v ON_ERROR_STOP=0 -U postgres -d postgres \
-            >/dev/null 2>"$DEST/.restore-test-$stamp.err" || true
-    restored_assets=$(count "$test_name" asset)
-    restored_albums=$(count "$test_name" album)
-    restored_people=$(count "$test_name" person)
-    live_assets=$(count "$DB_CONTAINER" asset)
+    immich_wait_fresh_db "$test_name" || exit 1
+    immich_restore_dump "$final" "$test_name" "$DEST/.restore-test-$stamp.err"
+    restored_assets=$(immich_count "$test_name" asset)
+    restored_albums=$(immich_count "$test_name" album)
+    restored_people=$(immich_count "$test_name" person)
+    live_assets=$(immich_count "$DB_CONTAINER" asset)
     log_info "Restored: $restored_assets assets, $restored_albums albums, $restored_people people (live: $live_assets assets)"
     docker rm -f "$test_name" >/dev/null
     errors=$(grep -c "ERROR" "$DEST/.restore-test-$stamp.err" || true)

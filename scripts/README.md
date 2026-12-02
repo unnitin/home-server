@@ -75,6 +75,10 @@ scripts/
 | [`services/lib/native_app.sh`](services/README.md#libnative_appsh) | Start a native app from the manifest safely | start_plex_safe.sh, start_jellyfin_safe.sh |
 | [`services/restart_native_app.sh`](services/README.md#restart_native_appsh) | Quit and start a native app (Plex, Jellyfin) | MCP `service_restart` (a job) |
 | [`services/stop_native_app.sh`](services/README.md#stop_native_appsh) | Unload a native app's LaunchD job, then quit the app | MCP `service_stop` (a job, after approval) |
+| [`services/update_immich.sh`](services/README.md#update_immichsh) | Upgrade Immich from one pinned version to another: back up, pin, pull, recreate the server and ML | MCP `updates_apply` (a job, after approval) |
+| [`services/rollback_immich.sh`](services/README.md#rollback_immichsh) | Take Immich back to an earlier version with its database's backup; today's database kept aside | MCP `updates_rollback` (a job, after approval) |
+| [`services/move_immich_db.sh`](services/README.md#move_immich_dbsh) | Move Immich's database off the faststore folder onto its own Docker volume | MCP `photos_db_move` (a job, after approval) |
+| [`services/lib/immich.sh`](services/README.md#libimmichsh) | Shared by the Immich scripts: where Immich is, its pinned version, waiting for it | Sourced |
 | [`services/backup_immich_db.sh`](services/README.md#backup_immich_dbsh) | Back up Immich's database into the backup folder and check it; `--restore-test` restores it into a throwaway container | MCP `photos_backup_db` (a job), and before an Immich upgrade |
 | [`services/configure_plex_direct.sh`](services/README.md#configure_plex_directsh) | Configure Plex direct paths | setup_full.sh, Manual |
 | [`services/enable_landing.sh`](services/README.md#enable_landingsh) | Landing page service | setup_full.sh, LaunchD |

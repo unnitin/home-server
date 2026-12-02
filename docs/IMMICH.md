@@ -37,9 +37,21 @@ ${EDITOR:-nano} .env
 | **Redis** | Cache and job queue | `immich-redis` | - |
 
 ### Storage Configuration
-- **Photos/Videos**: `/Volumes/faststore` (faststore NVMe array)
-- **Database**: Docker volume `immich-db`
+- **Photos/Videos**: `/Volumes/faststore/immich` (faststore NVMe array)
+- **Database**: the Docker volume named by `IMMICH_DB_VOLUME` in `services/immich/.env` (see below)
 - **Machine Learning**: Models cached in container
+
+### The database
+The compose file mounts the database from a Docker volume, named by `IMMICH_DB_VOLUME` in `.env`. Only scripts change that line. Two kinds of volume:
+
+- **`immich-db-faststore`**, the default: the folder `/Volumes/faststore/immich/database` as a volume, a bind. It's created when needed (`scripts/services/lib/immich.sh`). Today's database runs here.
+- **`immich-db-<time>`**: a volume of its own on Colima's disk. `photos_db_move` moves the database onto one, and `updates_rollback` restores an older backup onto a new one.
+
+Why move: the folder reaches Colima's VM over virtiofs. In the sandbox (`tests/e2e/immich/sandbox.sh`), Postgres there failed with "Permission denied" during or right after an upgrade's migrations. On a volume it didn't.
+
+The trade-off: a volume lives on the internal disk inside Colima's VM, not on the faststore mirror, and deleting the Colima VM (`colima delete`) deletes it. Two things protect it: homelab's backups in `/Volumes/faststore/backups/immich` (`photos_backup_db`) and Immich's nightly dumps in `/Volumes/faststore/immich/backups`.
+
+Volumes are only ever created, never removed. The one switched away from stays as it was. To go back to one by hand, set `IMMICH_DB_VOLUME` and run `docker compose up -d` in `services/immich`. Remove an old one only when you're sure: `docker volume rm NAME`.
 
 ---
 

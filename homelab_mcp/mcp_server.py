@@ -1013,6 +1013,38 @@ def build_server():
         return await run("launchd_install", service=service)
 
     @change(
+        "photos_db_move",
+        "Move Immich's database off the folder on faststore onto its own Docker "
+        "volume (backed up, restored, counted; the folder kept as it is). Returns "
+        "approval_required; then plan_execute.",
+    )
+    async def photos_db_move() -> Envelope:
+        return await run("photos_db_move")
+
+    @change(
+        "updates_apply",
+        "Upgrade Immich (target='immich', the only one so far) to a release: "
+        "version='vX.Y.Z', or the latest. The plan backs the database up first and "
+        "flags a major version or breaking changes. Returns approval_required; then "
+        "plan_execute.",
+    )
+    async def updates_apply(
+        target: str = "immich", version: Optional[str] = None
+    ) -> Envelope:
+        return await run("updates_apply", target=target, version=version)
+
+    @change(
+        "updates_rollback",
+        "Take Immich back to an earlier version (to_version, or the one before) "
+        "with the database backed up at it, keeping today's database aside. Says "
+        "what would be lost. Returns approval_required; then plan_execute.",
+    )
+    async def updates_rollback(
+        target: str = "immich", to_version: Optional[str] = None
+    ) -> Envelope:
+        return await run("updates_rollback", target=target, to_version=to_version)
+
+    @change(
         "plan_execute",
         "Run a plan a person has approved, once, before it expires. Refused if "
         "it's not approved, expired, or would no longer do exactly what was "

@@ -1136,6 +1136,15 @@
     "read_only": false
   },
   {
+    "name": "photos_db_move",
+    "input": {
+      "properties": {},
+      "title": "photos_db_moveArguments",
+      "type": "object"
+    },
+    "read_only": false
+  },
+  {
     "name": "photos_run_job",
     "input": {
       "properties": {
@@ -1636,6 +1645,33 @@
     "read_only": true
   },
   {
+    "name": "updates_apply",
+    "input": {
+      "properties": {
+        "target": {
+          "default": "immich",
+          "title": "Target",
+          "type": "string"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Version"
+        }
+      },
+      "title": "updates_applyArguments",
+      "type": "object"
+    },
+    "read_only": false
+  },
+  {
     "name": "updates_check",
     "input": {
       "properties": {},
@@ -1643,6 +1679,33 @@
       "type": "object"
     },
     "read_only": true
+  },
+  {
+    "name": "updates_rollback",
+    "input": {
+      "properties": {
+        "target": {
+          "default": "immich",
+          "title": "Target",
+          "type": "string"
+        },
+        "to_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To Version"
+        }
+      },
+      "title": "updates_rollbackArguments",
+      "type": "object"
+    },
+    "read_only": false
   },
   {
     "name": "verify_media_paths",
