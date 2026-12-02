@@ -58,6 +58,7 @@ Each T2 tool returns `status: approval_required` with a `plan_id`, a human-reada
 - `updates_apply` and `updates_rollback` (2026-11-29) are Immich only so far. `target` is a string, not an enum: a one-value enum becomes `const`, which Gemini rejects. Plex, Jellyfin and Homebrew are refused for now.
   - `updates_apply(target, version?)`: `version` is a release `vX.Y.Z`, or the latest. The plan backs the database up first and flags a major version, release notes that mention breaking changes, or notes GitHub didn't give. A downgrade is refused, because it's a rollback. A newer release out between approval and execution changes the plan, so it's refused.
   - `updates_rollback(target, to_version?)`: `to_version` is a release, or the version recorded before this one. It needs one of homelab's backups made at that version, and says what's lost: anything changed in Immich since that backup. The backup file is part of the plan's hash.
+  - `photos_db_move()` (2026-12-01) moves the database off the faststore folder (virtiofs) onto its own Docker volume. Both tools switch the volume named by `IMMICH_DB_VOLUME` and keep the one switched away from; nothing is renamed or deleted.
 - `photos_import_takeout` waits for the Takeout job.
 
 | Tool | Params | Plan contents | Backed by |

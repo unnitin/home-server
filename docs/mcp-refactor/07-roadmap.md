@@ -269,7 +269,15 @@ Each phase ships on its own, keeps every existing LaunchD job working, and ends 
   - With the database on a Docker volume (ext4 on Colima's own disk), the same upgrade and a backup right after it passed, with no errors.
   - The live database has logged no such error in three weeks of normal use. It seems to take the burst of new files a migration makes.
   - So an upgrade of the live Immich, whose database is on that mount, could fail partway. The rollback hasn't run end to end yet for the same reason.
-- Waiting on you: whether to move the live Immich database from the faststore folder to a Docker volume before any upgrade. The photos stay on faststore either way.
+- Decided 2026-12-01: move the live database onto a Docker volume before any upgrade. Built: `photos_db_move` (T2, `scripts/services/move_immich_db.sh`).
+  - The compose file now mounts the database from the volume named by `IMMICH_DB_VOLUME` in `.env`. The default, `immich-db-faststore`, is today's folder as a volume, a bind.
+  - The move and the rollback each restore into a new volume and switch that line. The volume switched away from is kept, and nothing is renamed or deleted.
+  - `updates_apply` refuses while the database is still on the folder.
+- Rehearsed 2026-12-01 (`tests/e2e/immich/sandbox.sh`, a copy beside the live Immich): the folder, then its own volume, then v2.7.5, then back to v2.1.0. All 14 checks passed in 342 s.
+  - All 58,343 assets were kept at every step, with no permission errors on the volume.
+  - The folder was left as it was, and the volume switched away from was kept.
+  - A backup was taken before each step, and the live Immich was untouched.
+- Not done on the live Immich yet: the deploy (it creates the `immich-db-faststore` volume and changes nothing else), then the move, which you approve.
 - Next: the Takeout job, and the update job that only makes plans.
 
 **Acceptance:** an Immich upgrade end-to-end from a non-Claude model, with the approval arriving by text, a DB backup taken, and a rollback tested. A plan with changed args or past its expiry is rejected.

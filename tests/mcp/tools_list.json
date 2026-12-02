@@ -1136,6 +1136,15 @@
     "read_only": false
   },
   {
+    "name": "photos_db_move",
+    "input": {
+      "properties": {},
+      "title": "photos_db_moveArguments",
+      "type": "object"
+    },
+    "read_only": false
+  },
+  {
     "name": "photos_run_job",
     "input": {
       "properties": {

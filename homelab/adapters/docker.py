@@ -83,6 +83,19 @@ def inspect(names: list[str]) -> dict[str, dict]:
         return {}
 
 
+def volume_device(name: str) -> Optional[str]:
+    """A local volume's bind folder (its `device` option), "" for a plain
+    volume, or None if docker can't say."""
+    r = hexec.run(["docker", "volume", "inspect", name], timeout=20)
+    if not r.ok:
+        return None
+    try:
+        found = json.loads(r.stdout)[0]
+    except (json.JSONDecodeError, IndexError, KeyError, TypeError):
+        return None
+    return str((found.get("Options") or {}).get("device") or "")
+
+
 def logs(name: str, lines: int) -> Optional[str]:
     """The container's last lines, or None if docker can't give them.
 

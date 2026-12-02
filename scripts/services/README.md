@@ -69,17 +69,26 @@ Application layer managing Jellyfin, Plex, Immich, web services, and data import
 **Usage**: `scripts/services/rollback_immich.sh --from v2.7.5 --to v2.1.0 --backup <backup_root>/immich/immich-db-…-v2.1.0.sql.gz`; run as a job by the MCP `updates_rollback` tool, after approval  
 **Features**:
 - It takes only one of homelab's backups made at the target version, and checks it with `gzip -t`.
-- It refuses unless the database's tier is mounted (it asks `diskutil`).
 - The steps:
-  1. Back up the database as it is now.
-  2. Stop Immich.
-  3. Rename the database folder to `database.before-rollback-<time>`. It's never deleted.
-  4. Start the database on a new, empty folder, restore the backup, and check that it has assets.
-  5. Set the version and start Immich.
-- If anything fails after the rename, it puts the original folder back, keeps the new one as `database.failed-restore-<time>`, sets the version back and starts Immich as it was.
+  1. Stop the server and ML so nothing writes, and back up the database as it is now. If that fails, it starts them again and stops.
+  2. Create a new Docker volume and point `IMMICH_DB_VOLUME` at it. The volume the database ran on is kept.
+  3. Restore the backup into the new volume and check it has assets.
+  4. Set the version and start Immich.
+- If anything fails after the switch, both lines go back and Immich starts as it was. Nothing is deleted.
+
+#### **move_immich_db.sh**
+**Purpose**: Move Immich's database off the faststore folder (a virtiofs bind into Colima's VM) onto its own Docker volume on Colima's disk  
+**Usage**: `scripts/services/move_immich_db.sh --version v2.1.0`; run as a job by the MCP `photos_db_move` tool, after approval  
+**Features**:
+- The steps:
+  1. Stop the server and ML, and back up.
+  2. Point `IMMICH_DB_VOLUME` at a new volume.
+  3. Restore the backup into it, checking it has every asset the folder had.
+  4. Start the same version.
+- The folder is left as it was. If anything fails, `IMMICH_DB_VOLUME` goes back to the folder ([docs/IMMICH.md](../../docs/IMMICH.md#the-database)).
 
 #### **lib/immich.sh**
-**Purpose**: Shared by the three Immich scripts: the compose file, `.env` and database folder, the pinned version (`IMMICH_VERSION` only), the version Immich answers with, waiting for it, and restoring a dump as Immich's docs do  
+**Purpose**: Shared by the Immich scripts: the compose file and `.env`, the pinned version (`IMMICH_VERSION` only), the database's volume (`IMMICH_DB_VOLUME` only, and the folder as a volume), the version Immich answers with, waiting for it, and restoring a dump as Immich's docs do  
 **Features**: Everything defaults to the manifest's Immich. The `IMMICH_*` overrides point the scripts at another stack, which is how `tests/e2e/immich/sandbox.sh` rehearses an upgrade and a rollback on a copy
 
 #### **backup_immich_db.sh**

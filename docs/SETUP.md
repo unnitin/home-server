@@ -238,7 +238,7 @@ IMMICH_DB_PASSWORD=your_secure_password_here
 
 ### Storage Integration
 - **Photos**: Stored in `/Volumes/faststore/immich` (faststore array)
-- **Database**: `/Volumes/faststore/immich/database` (service-embedded)
+- **Database**: a Docker volume named by `IMMICH_DB_VOLUME` in `services/immich/.env`; by default the folder `/Volumes/faststore/immich/database` ([IMMICH.md](IMMICH.md#the-database))
 - **Cache**: In-memory Redis
 
 ### Verification

@@ -496,6 +496,11 @@ def launchd_install(service: str) -> dict:
     return propose("launchd_install", service=service)
 
 
+def photos_db_move() -> dict:
+    """Move Immich's database onto its own Docker volume (T2)."""
+    return propose("photos_db_move")
+
+
 def updates_apply(target: str = "immich", version: Optional[str] = None) -> dict:
     """Upgrade Immich to a release, backed up first (T2)."""
     return propose("updates_apply", target=target, version=version)
@@ -557,6 +562,31 @@ def _immich_ready(tool: str, m: config.Manifest) -> Union[tuple[str, list], dict
     return current, checks
 
 
+FOLDER_VOLUME = "immich-db-faststore"  # the folder as a volume (lib/immich.sh)
+PGDATA = "/var/lib/postgresql/data"
+
+
+def _immich_db_mount(m: config.Manifest) -> dict[str, str]:
+    """Where Immich's database runs: kind "folder" (a bind, or a volume that's
+    one) or "volume" (its own, on Colima's disk), with source and volume."""
+    db = actions.immich_db_container(m)
+    if db is None:
+        return {}
+    info = docker.inspect([db.name]).get(db.name) or {}
+    for mount in info.get("Mounts") or []:
+        if mount.get("Destination") != PGDATA:
+            continue
+        if mount.get("Type") == "bind":
+            return {"kind": "folder", "source": mount.get("Source", ""), "volume": ""}
+        name = str(mount.get("Name", ""))
+        device = docker.volume_device(name)
+        if device is None:
+            return {}
+        kind = "folder" if device else "volume"
+        return {"kind": kind, "source": device or name, "volume": name}
+    return {}
+
+
 def _immich_port(m: config.Manifest) -> str:
     ports = [
         mp.https for mp in m.remote_access.tailscale_serve if mp.service == "immich"
@@ -593,6 +623,15 @@ def prepare_updates_apply(
             "updates_apply",
             f"{wanted} is older than {current}: going back is updates_rollback, "
             "which restores the database too",
+        )
+    where = _immich_db_mount(m)
+    if where.get("kind") != "volume":
+        return actions._refused(
+            "updates_apply",
+            "Immich's database is on the faststore folder, where Postgres failed "
+            "during an upgrade's migrations in the sandbox: move it onto its own "
+            "volume first",
+            hints=("photos_db_move() plans the move",),
         )
     root = m.storage.backup_root
     images = _immich_images(m)
@@ -664,6 +703,73 @@ def execute_updates_apply(bound: dict[str, Any]) -> dict:
     )
 
 
+def prepare_photos_db_move() -> Outcome:
+    m = config.load()
+    ready = _immich_ready("photos_db_move", m)
+    if isinstance(ready, dict):
+        return ready
+    current, checks = ready
+    where = _immich_db_mount(m)
+    if not where:
+        return actions._refused(
+            "photos_db_move", "Docker didn't say where Immich's database runs"
+        )
+    if where["kind"] == "volume":
+        return R.make(
+            [],
+            {"volume": where["volume"]},
+            summary=f"Immich's database already runs on its own volume, "
+            f"{where['volume']}",
+        )
+    root, folder = m.storage.backup_root, where["source"]
+    return Prepared(
+        bound={"version": current, "folder": folder},
+        summary=f"Move Immich's database from {folder} onto its own Docker volume",
+        steps=[
+            "Stop Immich's server and machine learning, so nothing writes, and back "
+            f"up the database at {current} into {root}/immich. If the backup fails, "
+            "they start again and nothing has changed",
+            "Stop the database, create a Docker volume on Colima's disk "
+            "(immich-db-<time>) and set IMMICH_DB_VOLUME to it in "
+            "services/immich/.env (that line only)",
+            "Start the database on the volume, restore the backup, and check it has "
+            "every asset the folder had",
+            f"Start Immich and wait until it answers as {current}",
+            "If anything fails after the switch, IMMICH_DB_VOLUME goes back to the "
+            "folder and Immich starts as it was",
+        ],
+        effects=[
+            f"Photos ({_immich_port(m)}) are unavailable for a few minutes",
+            "The database then lives on Colima's disk (the internal SSD, inside its "
+            "VM), not on the faststore mirror: deleting the Colima VM deletes it. "
+            f"The backups in {root}/immich and Immich's nightly dumps protect it",
+            f"The folder {folder} stays exactly as it is, and stops changing",
+            "Why: Postgres on faststore's virtiofs mount failed during an upgrade's "
+            "migrations in the sandbox; on a volume it didn't",
+        ],
+        rollback=[
+            f"By hand on the mini: set IMMICH_DB_VOLUME={FOLDER_VOLUME} in "
+            "services/immich/.env and run docker compose up -d in services/immich. "
+            "That's the database as it was at the move: changes made after it are lost"
+        ],
+        checks=checks,
+    )
+
+
+def execute_photos_db_move(bound: dict[str, Any]) -> dict:
+    job = jobs.submit(
+        "photos_db_move",
+        ["bash", str(SERVICES / "move_immich_db.sh"), "--version", bound["version"]],
+        tool="photos_db_move",
+        args=bound,
+        lock=policy.load().lock_key("photos_db_move", {}),
+        timeout=1800,
+    )
+    return actions._started(
+        job, f"Moving Immich's database onto its own volume: job {job['id']}"
+    )
+
+
 def _previous_immich(current: str) -> Optional[str]:
     """The last version of Immich recorded before this one (snapshots)."""
     from homelab.state import db
@@ -727,7 +833,12 @@ def prepare_updates_rollback(
             f"no backup of the database at {to} in {root}/immich: without one, {to} "
             f"would start on a database {current} has migrated",
         )
-    db_dir = Path(m.storage.tiers[m.photos.tier].mount) / m.photos.library / "database"
+    where = _immich_db_mount(m)
+    if not where:
+        return actions._refused(
+            "updates_rollback", "Docker didn't say where Immich's database runs"
+        )
+    now_on = where["volume"] or where["source"]
     return Prepared(
         bound={
             "target": "immich",
@@ -735,26 +846,27 @@ def prepare_updates_rollback(
             "to": to,
             "backup": backup["name"],
             "backup_bytes": backup["bytes"],
+            "database": now_on,
         },
         summary=f"Roll Immich back from {current} to {to}",
         steps=[
-            f"Back up the database as it is now, at {current}, into {root}/immich",
-            "Stop Immich: the server, machine learning and the database",
-            f"Move the database folder aside: {db_dir} becomes "
-            "database.before-rollback-<time> (renamed, never deleted)",
-            f"Start the database on a new, empty folder and restore {backup['name']} "
-            f"({backup['mb']} MB, made {backup['at']})",
+            "Stop Immich's server and machine learning, so nothing writes, and back "
+            f"up the database as it is now, at {current}, into {root}/immich",
+            "Stop the database, create a new Docker volume (immich-db-<time>) and "
+            f"point IMMICH_DB_VOLUME at it. The database it runs on now ({now_on}) "
+            "stays as it is",
+            f"Restore {backup['name']} ({backup['mb']} MB, made {backup['at']}) into "
+            "the new volume",
             f"Set IMMICH_VERSION={to}, start Immich, and wait until it answers as {to}",
-            f"If anything fails after the move, the folder moved aside is put back "
-            f"and Immich started on {current} as it was",
+            "If anything fails after the switch, IMMICH_DB_VOLUME and IMMICH_VERSION "
+            f"go back and Immich starts on {current} as it was",
         ],
         effects=[
             f"Photos ({_immich_port(m)}) are unavailable for a few minutes",
             f"Anything changed in Immich after {backup['at']} is lost from its "
             "database: photos uploaded since stay on disk, but Immich won't list "
             "them until they're uploaded or scanned again",
-            f"The {current} database stays beside the new one (about its size) "
-            "until you remove it",
+            f"The {current} database stays on {now_on} until you remove it",
         ],
         rollback=[
             f"updates_apply(target='immich', version='{current}'): forward again. The "
@@ -795,6 +907,7 @@ CHANGES: dict[str, Change] = {
     "service_stop": Change(prepare_service_stop, execute_service_stop),
     "config_set": Change(prepare_config_set, execute_config_set),
     "launchd_install": Change(prepare_launchd_install, execute_launchd_install),
+    "photos_db_move": Change(prepare_photos_db_move, execute_photos_db_move),
     "updates_apply": Change(prepare_updates_apply, execute_updates_apply),
     "updates_rollback": Change(prepare_updates_rollback, execute_updates_rollback),
 }

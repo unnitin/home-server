@@ -40,6 +40,14 @@ def running(box, version: str) -> None:
     box.mini.install(box.tmp, pytest.MonkeyPatch())
 
 
+@pytest.fixture(autouse=True)
+def moved(box):
+    """Upgrades need the database on its own volume (photos_db_move first);
+    the tests about the folder put it back there with on(box, ...)."""
+    box.mini.db_mount = "volume"
+    box.mini.install(box.tmp, pytest.MonkeyPatch())
+
+
 # --- updates_apply ---------------------------------------------------------------
 
 
@@ -180,9 +188,12 @@ def test_a_rollback_is_a_plan_that_says_what_is_lost(box):
     plan = res["data"]["plan"]
     assert plan["summary"] == "Roll Immich back from v2.7.5 to v2.1.0"
     steps = " ".join(plan["steps"])
-    assert "Back up the database as it is now, at v2.7.5" in steps
-    assert "renamed, never deleted" in steps and path.name in steps
-    assert "put back" in steps
+    assert (
+        "so nothing writes, and back up the database as it is now, at v2.7.5" in steps
+    )
+    assert "create a new Docker volume" in steps and path.name in steps
+    assert "(immich-db-20261201t090000z) stays as it is" in steps
+    assert "go back and Immich starts on v2.7.5 as it was" in steps
     effects = " ".join(plan["effects"])
     assert "is lost from its database" in effects and "stay on disk" in effects
     assert box.submitted == []
@@ -294,3 +305,96 @@ def test_both_are_t2_and_share_immichs_lock():
         assert pol.tier(name) == "T2"
         assert pol.lock_key(name, {"target": "immich"}) == "immich"
     assert json.dumps(sorted(changes.CHANGES)).count("updates_") == 2
+
+
+# --- photos_db_move --------------------------------------------------------------
+
+
+def on(box, mount: str) -> None:
+    box.mini.db_mount = mount
+    box.mini.install(box.tmp, pytest.MonkeyPatch())
+
+
+@pytest.mark.parametrize("mount", ["bind", "folder-volume"])
+def test_moving_the_database_off_the_folder_is_a_plan(box, mount):
+    on(box, mount)
+    res = tools.call("photos_db_move")
+    assert res["status"] == "approval_required", res
+    plan = res["data"]["plan"]
+    assert plan["summary"] == (
+        "Move Immich's database from /Volumes/faststore/immich/database onto its "
+        "own Docker volume"
+    )
+    steps = " ".join(plan["steps"])
+    assert "so nothing writes, and back up the database at v2.1.0" in steps
+    assert "IMMICH_DB_VOLUME" in steps and "every asset the folder had" in steps
+    effects = " ".join(plan["effects"])
+    assert "deleting the Colima VM deletes it" in effects
+    assert "stays exactly as it is" in effects
+    assert "IMMICH_DB_VOLUME=immich-db-faststore" in plan["rollback"][0]
+    assert box.submitted == []
+
+
+def test_a_database_on_its_own_volume_has_nothing_to_move(box):
+    on(box, "volume")
+    res = tools.call("photos_db_move")
+    assert res["status"] == "ok" and "already runs on its own volume" in res["summary"]
+    assert plans.plans() == []
+
+
+def test_an_approved_move_runs_the_script_as_a_job(box):
+    on(box, "bind")
+    plan_id = tools.call("photos_db_move")["plan_id"]
+    ran = approve_and_run(plan_id)
+    assert ran["status"] == "pending", ran
+    (job,) = box.submitted
+    script = str(changes.SERVICES / "move_immich_db.sh")
+    assert job["argv"] == ["bash", script, "--version", "v2.1.0"]
+    assert job["lock"] == "immich" and job["timeout"] == 1800
+
+
+def test_a_move_approved_before_immich_was_upgraded_is_refused(box):
+    on(box, "bind")
+    plan_id = tools.call("photos_db_move")["plan_id"]
+    running(box, "v2.7.5")
+    ran = approve_and_run(plan_id)
+    assert ran["status"] == "fail" and box.submitted == []
+
+
+def test_the_rollback_plan_names_the_volume_it_leaves(box):
+    running(box, "v2.7.5")
+    on(box, "volume")
+    backup(box)
+    res = tools.call("updates_rollback", to_version="v2.1.0")
+    p = plans.get(res["plan_id"])
+    assert p["bound"]["database"] == "immich-db-20261201t090000z"
+    assert "stays on immich-db-20261201t090000z" in " ".join(p["effects"])
+
+
+def test_the_move_script_takes_a_version_only():
+    mv = str(changes.SERVICES / "move_immich_db.sh")
+    hexec.check(["bash", mv, "--version", "v2.1.0"])
+    for extra in (
+        ["--version", "latest"],
+        ["--to", "x"],
+        ["--version", "v2.1.0", "-f"],
+    ):
+        with pytest.raises(hexec.ExecRefused):
+            hexec.check(["bash", mv, *extra])
+    hexec.check(["docker", "volume", "inspect", "immich-db-faststore"])
+    for argv in (["docker", "volume", "rm", "x"], ["docker", "volume", "create", "x"]):
+        with pytest.raises(hexec.ExecRefused):
+            hexec.check(argv)
+
+
+@pytest.mark.parametrize("mount", ["bind", "folder-volume"])
+def test_no_upgrade_while_the_database_is_on_the_folder(box, mount):
+    on(box, mount)
+    github(box)
+    res = tools.call("updates_apply", version="v2.7.5")
+    assert (
+        res["status"] == "fail"
+        and "move it onto its own volume first" in res["summary"]
+    )
+    assert "photos_db_move() plans the move" in res["hints"]
+    assert plans.plans() == []

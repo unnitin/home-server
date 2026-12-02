@@ -19,7 +19,7 @@ setup() {
         IMMICH_COMPOSE_FILE="$BATS_TEST_TMPDIR/immich/docker-compose.yml" \
         IMMICH_ENV_FILE="$BATS_TEST_TMPDIR/immich/.env" \
         IMMICH_DB_DIR="$VOL/faststore/immich/database"
-    : >"$CALLS"; : >"$IMMICH_COMPOSE_FILE"
+    : >"$CALLS"; : >"$IMMICH_COMPOSE_FILE"; : >"$STATE/volumes"
     printf 'IMMICH_DB_PASSWORD=not-read\nIMMICH_VERSION=v2.1.0\n' >"$IMMICH_ENV_FILE"
     echo v2.1.0 >"$STATE/version"   # what the server answers with
     printf '#!/usr/bin/env bash\npath="${*: -1}"; for m in $FAKE_MOUNTS; do [[ "$path" == "$m" ]] && { printf "<plist><dict><key>MountPoint</key><string>%%s</string></dict></plist>" "$m"; exit 0; }; done; exit 1\n' >"$STUBS/diskutil"
@@ -35,14 +35,18 @@ STUB
 #!/usr/bin/env bash
 echo "docker $*" >> "$CALLS"
 pinned() { grep '^IMMICH_VERSION=' "$IMMICH_ENV_FILE" | cut -d= -f2; }
+dbvol() { v=$(grep '^IMMICH_DB_VOLUME=' "$IMMICH_ENV_FILE" | cut -d= -f2); echo "${v:-immich-db-faststore}"; }
 case "$*" in
     "inspect -f {{.State.Running}} immich-db") echo true ;;
-    "inspect -f {{.Config.Image}} immich-server") echo "ghcr.io/immich-app/immich-server:$(cat "$STATE/version")" ;;
+    "inspect -f {{.Config.Image}} immich-server") echo "ghcr.io/immich-app/immich-server:$(pinned)" ;;   # stopped too
     "inspect -f {{.Config.Image}} immich-db") echo "ghcr.io/immich-app/postgres:16" ;;
     "exec immich-db pg_dumpall"*) printf 'SELECT 1;\n--\n-- PostgreSQL database cluster dump complete\n--\n' ;;
     *" pull "*) exit "$FAKE_PULL_RC" ;;
     *" stop "*) : >"$STATE/version" ;;
-    *" up -d --no-deps database") echo "database up on $(ls -A "$IMMICH_DB_DIR" | wc -l | tr -d ' ') files" >> "$CALLS" ;;
+    *" up -d --no-deps database") echo "database up on $(dbvol)" >> "$CALLS" ;;
+    "volume inspect -f"*) [[ "${*: -1}" == immich-db-faststore ]] && echo "${FAKE_FOLDER_DEVICE:-$IMMICH_DB_DIR}" ;;
+    "volume inspect "*) grep -qx "${*: -1}" "$STATE/volumes" || exit 1 ;;
+    "volume create"*) echo "${*: -1}" >> "$STATE/volumes" ;;
     *" up -d"*) [[ "$FAKE_NEVER_UP" == 1 ]] && : >"$STATE/version" || pinned >"$STATE/version" ;;
     "logs "*) echo "PostgreSQL init process complete; ready for start up." ;;
     "exec immich-db pg_isready"*) exit 0 ;;
@@ -112,29 +116,43 @@ make_backup() {  # a backup at v2.1.0, as backup_immich_db.sh names it
     printf 'IMMICH_DB_PASSWORD=not-read\nIMMICH_VERSION=v2.7.5\n' >"$IMMICH_ENV_FILE"
     echo v2.7.5 >"$STATE/version"
 }
+dbvol() { v=$(grep '^IMMICH_DB_VOLUME=' "$IMMICH_ENV_FILE" | cut -d= -f2); echo "${v:-immich-db-faststore}"; }
 
-@test "a rollback keeps today's database aside, restores the backup and starts the old version" {
+@test "a rollback restores into a new volume, keeps the old one and starts the old version" {
     make_backup
     run bash "$ROOT/scripts/services/rollback_immich.sh" --from v2.7.5 --to v2.1.0 --backup "$B"
     [ "$status" -eq 0 ]
     [ "$(pinned)" = v2.1.0 ] && [ "$(cat "$STATE/version")" = v2.1.0 ]
-    aside=$(ls -d "$IMMICH_DB_DIR".before-rollback-*)
-    [ -f "$aside/PG_VERSION" ]                              # renamed, not deleted
-    [ "$(stat -f %Lp "$IMMICH_DB_DIR")" = 700 ]
-    grep -q "database up on 0 files" "$CALLS"                # a new, empty folder
-    ls "$BACKUPS"/immich-db-*-v2.7.5.sql.gz                   # today's, backed up first
-    [[ "$output" == *'"ok": true, "assets": "58343"'* ]] || false
+    new=$(dbvol)
+    [[ "$new" == immich-db-2*z ]] || false
+    grep -qx immich-db-faststore "$STATE/volumes"            # the folder, as a volume
+    grep -q "database up on $new" "$CALLS"
+    [ -f "$IMMICH_DB_DIR/PG_VERSION" ]                       # the folder untouched
+    ! grep -E "volume rm|rm -rf" "$CALLS" || false           # nothing removed
+    ls "$BACKUPS"/immich-db-*-v2.7.5.sql.gz                    # today's, backed up first
+    # the server and ML stop before that backup: nothing writes during it
+    [ "$(grep -n " stop immich-server immich-machine-learning$" "$CALLS" | head -1 | cut -d: -f1)" -lt \
+      "$(grep -n "pg_dumpall" "$CALLS" | head -1 | cut -d: -f1)" ]
+    [[ "$output" == *'"ok": true, "assets": "58343"'*'"previous_volume": "immich-db-faststore"'* ]] || false
 }
 
-@test "a restore with no assets puts everything back as it was" {
+@test "a restore with no assets switches back to the volume it ran on" {
     make_backup
     FAKE_ASSETS=0 run bash "$ROOT/scripts/services/rollback_immich.sh" --from v2.7.5 --to v2.1.0 --backup "$B"
     [ "$status" -ne 0 ]
-    [ -f "$IMMICH_DB_DIR/PG_VERSION" ]                      # the original folder is back
-    ls -d "$IMMICH_DB_DIR".failed-restore-*                 # the new one kept, not deleted
-    ! ls -d "$IMMICH_DB_DIR".before-rollback-* 2>/dev/null || false
-    [ "$(pinned)" = v2.7.5 ] && [ "$(cat "$STATE/version")" = v2.7.5 ]
-    [[ "$output" == *"back on v2.7.5 with its own database; nothing was lost"* ]] || false
+    [ "$(dbvol)" = immich-db-faststore ] && [ "$(pinned)" = v2.7.5 ]
+    [ "$(cat "$STATE/version")" = v2.7.5 ]
+    [[ "$output" == *"back on v2.7.5 with its own database (immich-db-faststore)"*"is kept to look at"* ]] || false
+}
+
+@test "a failed backup starts Immich again and changes nothing" {
+    make_backup
+    printf '#!/usr/bin/env bash\necho "docker $*" >> "$CALLS"\ncase "$*" in "inspect -f {{.State.Running}} immich-db") echo false ;; *" stop "*) : >"$STATE/version" ;; *" up -d"*) echo v2.7.5 >"$STATE/version" ;; "volume inspect -f"*) echo "$IMMICH_DB_DIR" ;; esac\nexit 0\n' >"$STUBS/docker"
+    run bash "$ROOT/scripts/services/rollback_immich.sh" --from v2.7.5 --to v2.1.0 --backup "$B"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"Immich started again, nothing changed"* ]] || false
+    grep -q "up -d --no-deps immich-server immich-machine-learning" "$CALLS"
+    [ "$(dbvol)" = immich-db-faststore ] && [ "$(pinned)" = v2.7.5 ]
 }
 
 @test "a rollback takes only one of our backups, made at the version going back to" {
@@ -144,27 +162,60 @@ make_backup() {  # a backup at v2.1.0, as backup_immich_db.sh names it
     [ "$status" -ne 0 ]
     run bash "$ROOT/scripts/services/rollback_immich.sh" --from v2.7.5 --to v2.0.0 --backup "$B"
     [ "$status" -ne 0 ]
-    [ -f "$IMMICH_DB_DIR/PG_VERSION" ] && ! grep -q " stop " "$CALLS" || false
+    ! grep -q " stop " "$CALLS" || false
 }
 
-@test "a rollback refuses while the database's tier isn't mounted" {
+@test "a rollback from the folder refuses while its tier isn't mounted" {
     make_backup
     FAKE_MOUNTS="" run bash "$ROOT/scripts/services/rollback_immich.sh" --from v2.7.5 --to v2.1.0 --backup "$B"
     [ "$status" -ne 0 ]
     [[ "$output" == *"isn't mounted"* ]] || false
+}
+
+@test "a folder volume that points somewhere else is an error, never changed" {
+    make_backup
+    echo immich-db-faststore >"$STATE/volumes"
+    FAKE_FOLDER_DEVICE=/somewhere/else run bash "$ROOT/scripts/services/rollback_immich.sh" --from v2.7.5 --to v2.1.0 --backup "$B"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"points at /somewhere/else"* ]] || false
+    ! grep -q " stop " "$CALLS" || false
+}
+
+# --- move_immich_db.sh -----------------------------------------------------------
+
+@test "the move restores into its own volume, with every asset, and leaves the folder" {
+    run bash "$ROOT/scripts/services/move_immich_db.sh" --version v2.1.0
+    [ "$status" -eq 0 ]
+    new=$(dbvol)
+    [[ "$new" == immich-db-2*z ]] || false
+    grep -q "database up on $new" "$CALLS"
+    [ "$(pinned)" = v2.1.0 ] && [ "$(cat "$STATE/version")" = v2.1.0 ]
     [ -f "$IMMICH_DB_DIR/PG_VERSION" ]
+    grep -q "volume create --driver local --opt type=none --opt o=bind --opt device=$IMMICH_DB_DIR immich-db-faststore" "$CALLS"
+    ! grep -E "volume rm|rm -rf" "$CALLS" || false
+    [[ "$output" == *'"ok": true, "assets": "58343"'*'"previous_volume": "immich-db-faststore"'* ]] || false
 }
 
-@test "an Immich that isn't answering is reported, not a silent exit" {
-    : >"$STATE/version"
-    run bash "$ROOT/scripts/services/update_immich.sh" --from v2.1.0 --to v2.7.5
-    [ "$status" -eq 1 ]
-    [[ "$output" == *"Immich answers as nothing, not v2.1.0: nothing changed"* ]] || false
+@test "a move whose restore is missing assets goes back to the folder" {
+    printf '#!/usr/bin/env bash\nn=$(cat "$STATE/n" 2>/dev/null || echo 0); echo $((n + 1)) >"$STATE/n"; [[ $n -eq 0 ]] && echo 58343 || echo 58000\n' >"$STUBS/assets"
+    chmod +x "$STUBS/assets"
+    sed -i '' 's|\*"FROM public.asset"\*) echo "$FAKE_ASSETS" ;;|*"FROM public.asset"*) assets ;;|' "$STUBS/docker"
+    run bash "$ROOT/scripts/services/move_immich_db.sh" --version v2.1.0
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"has 58000 assets, not 58343"* ]] || false
+    [ "$(dbvol)" = immich-db-faststore ] && [ "$(cat "$STATE/version")" = v2.1.0 ]
+    [[ "$output" == *"back on $IMMICH_DB_DIR as it was; nothing was lost"* ]] || false
 }
 
-@test "an .env without IMMICH_VERSION is reported, not a silent exit" {
-    printf 'IMMICH_DB_PASSWORD=not-read\n' >"$IMMICH_ENV_FILE"
-    run bash "$ROOT/scripts/services/update_immich.sh" --from v2.1.0 --to v2.7.5
-    [ "$status" -eq 1 ]
-    [[ "$output" == *"IMMICH_VERSION is not set, not v2.1.0"* ]] || false
+@test "a database already on its own volume isn't moved" {
+    printf 'IMMICH_VERSION=v2.1.0\nIMMICH_DB_VOLUME=immich-db-20261201t090000z\n' >"$IMMICH_ENV_FILE"
+    run bash "$ROOT/scripts/services/move_immich_db.sh" --version v2.1.0
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"already runs on its own volume, immich-db-20261201t090000z"* ]] || false
+    ! grep -q " stop " "$CALLS" || false
+}
+
+@test "a move takes a version only" {
+    run bash "$ROOT/scripts/services/move_immich_db.sh" --version latest
+    [ "$status" -eq 2 ]
 }

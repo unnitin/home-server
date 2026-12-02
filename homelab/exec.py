@@ -269,7 +269,16 @@ def _compose_files() -> set[str]:
 
 
 def _docker(args: Sequence[str]) -> bool:
-    if _starts(args, ("info",), ("version",), ("ps",), ("inspect",), ("logs",)):
+    if _starts(
+        args,
+        ("info",),
+        ("version",),
+        ("ps",),
+        ("inspect",),
+        ("logs",),
+        ("volume", "inspect"),
+        ("volume", "ls"),
+    ):
         return True
     if not _starts(args, ("compose",)):
         return False
@@ -330,7 +339,10 @@ ACTION_SCRIPTS: dict[str, Callable[[list[str]], bool]] = {
     # T1: photos_backup_db (reads the database, writes one file, and with
     # --restore-test runs a throwaway container)
     "scripts/services/backup_immich_db.sh": lambda a: a in ([], ["--restore-test"]),
-    # T2: updates_apply and updates_rollback, after approval
+    # T2: photos_db_move, updates_apply and updates_rollback, after approval
+    "scripts/services/move_immich_db.sh": lambda a: len(a) == 2
+    and a[0] == "--version"
+    and RELEASE.match(a[1]) is not None,
     "scripts/services/update_immich.sh": lambda a: len(a) == 4
     and (a[0], a[2]) == ("--from", "--to")
     and all(RELEASE.match(v) for v in (a[1], a[3])),

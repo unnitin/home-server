@@ -6,7 +6,16 @@
 # point the same scripts at another stack, which is how the sandbox test
 # (tests/e2e/immich/sandbox.sh) runs them on a copy, never on the live one:
 #   IMMICH_COMPOSE_FILE, IMMICH_ENV_FILE, IMMICH_PROJECT, IMMICH_URL,
-#   IMMICH_DB_CONTAINER, IMMICH_SERVER_CONTAINER, IMMICH_DB_DIR
+#   IMMICH_DB_CONTAINER, IMMICH_SERVER_CONTAINER, IMMICH_DB_DIR,
+#   IMMICH_FOLDER_VOLUME, IMMICH_VOLUME_PREFIX
+#
+# The database runs on the Docker volume IMMICH_DB_VOLUME names in .env (the
+# compose file mounts it, external). IMMICH_FOLDER_VOLUME is the original
+# database folder on faststore (IMMICH_DB_DIR) as a volume, a bind: it's the
+# default, so a .env without the line runs on the folder as before.
+# photos_db_move restores into a new volume on Colima's disk and points the
+# line at it; a rollback does the same with an older backup. Volumes are only
+# ever created, never removed: the one switched away from stays as it was.
 #
 # Source it after scripts/core/environment.sh.
 
@@ -17,6 +26,8 @@ IMMICH_URL="${IMMICH_URL:-http://127.0.0.1:${HOMELAB_SVC_IMMICH_PORTS:-2283}}"
 IMMICH_DB_CONTAINER="${IMMICH_DB_CONTAINER:-immich-db}"
 IMMICH_SERVER_CONTAINER="${IMMICH_SERVER_CONTAINER:-immich-server}"
 IMMICH_DB_DIR="${IMMICH_DB_DIR:-${HOMELAB_PHOTOS_LIBRARY:-/Volumes/faststore/immich}/database}"
+IMMICH_FOLDER_VOLUME="${IMMICH_FOLDER_VOLUME:-immich-db-faststore}"
+IMMICH_VOLUME_PREFIX="${IMMICH_VOLUME_PREFIX:-immich-db}"
 # The services an upgrade recreates; the database and Redis are never touched.
 # shellcheck disable=SC2034  # used by the scripts that source this
 IMMICH_APP_SERVICES=(immich-server immich-machine-learning)
@@ -57,6 +68,50 @@ immich_set_version() {  # immich_set_version vX.Y.Z
     sed -i '' -E "s/^IMMICH_VERSION=.*/IMMICH_VERSION=$1/" "$IMMICH_ENV_FILE"
     [[ "$(immich_pinned_version)" == "$1" ]] || { log_error "couldn't set IMMICH_VERSION=$1"; return 1; }
     log_info "IMMICH_VERSION=$1"
+}
+
+# The volume the database runs on: the IMMICH_DB_VOLUME line, or the folder's.
+immich_db_volume() {
+    local v
+    v=$({ grep -E '^IMMICH_DB_VOLUME=' "$IMMICH_ENV_FILE" 2>/dev/null || true; } |
+        tail -1 | cut -d= -f2 | tr -d '"'"'"' \r')
+    printf '%s' "${v:-$IMMICH_FOLDER_VOLUME}"
+}
+
+immich_set_db_volume() {  # immich_set_db_volume NAME (adds the line if it's missing)
+    [[ "$1" =~ ^[a-z0-9][a-z0-9_.-]*$ ]] || { log_error "not a volume name: $1"; return 1; }
+    if grep -qE '^IMMICH_DB_VOLUME=' "$IMMICH_ENV_FILE"; then
+        sed -i '' -E "s/^IMMICH_DB_VOLUME=.*/IMMICH_DB_VOLUME=$1/" "$IMMICH_ENV_FILE"
+    else
+        printf 'IMMICH_DB_VOLUME=%s\n' "$1" >>"$IMMICH_ENV_FILE"
+    fi
+    [[ "$(immich_db_volume)" == "$1" ]] || { log_error "couldn't set IMMICH_DB_VOLUME=$1"; return 1; }
+    log_info "IMMICH_DB_VOLUME=$1"
+}
+
+# The database folder as a named volume (a bind to IMMICH_DB_DIR), created if
+# it's missing. One that points anywhere else is an error, never changed.
+immich_ensure_folder_volume() {
+    local device
+    if docker volume inspect "$IMMICH_FOLDER_VOLUME" >/dev/null 2>&1; then
+        device=$(docker volume inspect -f '{{index .Options "device"}}' "$IMMICH_FOLDER_VOLUME")
+        [[ "$device" == "$IMMICH_DB_DIR" ]] || {
+            log_error "$IMMICH_FOLDER_VOLUME points at ${device:-nothing}, not $IMMICH_DB_DIR"
+            return 1
+        }
+        return 0
+    fi
+    docker volume create --driver local --opt type=none --opt o=bind \
+        --opt device="$IMMICH_DB_DIR" "$IMMICH_FOLDER_VOLUME" >/dev/null
+    log_info "Created $IMMICH_FOLDER_VOLUME: $IMMICH_DB_DIR as a volume"
+}
+
+# A new, empty volume on Colima's disk; prints its name.
+immich_new_volume() {
+    local name
+    name="$IMMICH_VOLUME_PREFIX-$(date -u '+%Y%m%dt%H%M%Sz')"
+    docker volume create "$name" >/dev/null
+    printf '%s' "$name"
 }
 
 # The version the server answers with, as vX.Y.Z, or nothing while it doesn't.

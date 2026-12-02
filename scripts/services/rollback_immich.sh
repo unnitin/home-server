@@ -6,17 +6,17 @@
 #
 # A newer Immich has migrated its database, and an older one can't read it:
 # going back means the older version's database, from its backup.
-#   1. Back up the database as it is now (backup_immich_db.sh). If that fails,
-#      stop: nothing has changed.
-#   2. Stop Immich: the server, machine learning and the database.
-#   3. Move the database folder aside, to database.before-rollback-<time>.
-#      It's renamed, never deleted.
-#   4. Start the database on a new, empty folder and restore the backup.
-#   5. Set IMMICH_VERSION back, start Immich, and wait until it answers as
+#   1. Stop Immich's server and machine learning, so nothing writes, and back
+#      up the database as it is now. If that fails, start them again and stop:
+#      nothing has changed.
+#   2. Stop the database. Create a new volume (immich-db-<time>) and point
+#      IMMICH_DB_VOLUME at it; the volume it ran on stays as it is.
+#   3. Start the database on the new volume and restore the backup.
+#   4. Set IMMICH_VERSION back, start Immich, and wait until it answers as
 #      that version.
-# If anything fails after step 3, the folder moved aside is put back (the new
-# one is kept as database.failed-restore-<time>), the version set back, and
-# Immich started as it was. Prints ::stage, ::progress and one ::result line.
+# If anything fails after step 2, IMMICH_DB_VOLUME and IMMICH_VERSION go back
+# and Immich starts as it was (the new volume is kept to look at). Nothing is
+# deleted. Prints ::stage, ::progress and one ::result line.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -44,59 +44,60 @@ pinned=$(immich_pinned_version)
     log_error "IMMICH_VERSION is ${pinned:-not set}, not $from: the plan no longer matches"
     exit 1
 }
-# A folder under /Volumes isn't proof: the tier holding the database must be mounted.
-db_mount=$(immich_tier_mount_of "$IMMICH_DB_DIR")
-[[ -n "$db_mount" ]] && homelab_is_mounted "$db_mount" || {
-    log_error "the tier holding $IMMICH_DB_DIR isn't mounted"
+previous=$(immich_db_volume)
+if [[ "$previous" == "$IMMICH_FOLDER_VOLUME" ]]; then
+    # Still on the folder: its tier must be mounted (a folder isn't proof).
+    db_mount=$(immich_tier_mount_of "$IMMICH_DB_DIR")
+    [[ -n "$db_mount" ]] && homelab_is_mounted "$db_mount" || {
+        log_error "the tier holding $IMMICH_DB_DIR isn't mounted"
+        exit 1
+    }
+    immich_ensure_folder_volume
+fi
+docker volume inspect "$previous" >/dev/null 2>&1 || {
+    log_error "the database's volume $previous doesn't exist"
     exit 1
 }
-[[ -d "$IMMICH_DB_DIR" ]] || { log_error "no database folder at $IMMICH_DB_DIR"; exit 1; }
-aside="$IMMICH_DB_DIR.before-rollback-$(date -u '+%Y%m%dT%H%M%SZ')"
-[[ ! -e "$aside" ]] || { log_error "$aside already exists"; exit 1; }
 
 echo "::stage backup"
+immich_compose stop "${IMMICH_APP_SERVICES[@]}"
 now_out=$(bash "$SCRIPT_DIR/backup_immich_db.sh" 2>&1) || {
     printf '%s\n' "$now_out" | grep -E "ERROR|FATAL|error" | head -5 >&2
-    log_error "backing up the database as it is now failed: nothing changed"
+    immich_compose up -d --no-deps "${IMMICH_APP_SERVICES[@]}" || true
+    log_error "backing up the database as it is now failed: Immich started again, nothing changed"
     exit 1
 }
 backup_now=$(printf '%s\n' "$now_out" | sed -n 's/^::result .*"path": "\([^"]*\)".*/\1/p' | tail -1)
 log_info "Backed up the database at $from first: $backup_now"
 echo "::progress 20"
 
-moved=false
+switched=false new=""
 put_back() {
     local rc=$?
     trap - EXIT
     [[ $rc -eq 0 ]] && return 0
-    if $moved; then
+    if $switched; then
         log_error "the rollback failed: putting $from back as it was"
         immich_compose stop "${IMMICH_APP_SERVICES[@]}" database || true
-        if [[ -d "$IMMICH_DB_DIR" ]]; then
-            mv "$IMMICH_DB_DIR" "$IMMICH_DB_DIR.failed-restore-$(date -u '+%Y%m%dT%H%M%SZ')"
-        fi
-        mv "$aside" "$IMMICH_DB_DIR"
+        immich_set_db_volume "$previous" || true
         immich_set_version "$from" || true
         immich_compose up -d || true
         immich_wait_version "$from" "$WAIT" || true
-        log_error "back on $from with its own database; nothing was lost"
+        log_error "back on $from with its own database ($previous); $new is kept to look at"
     fi
-    printf '::result {"from": "%s", "to": "%s", "ok": false, "backup_now": "%s"}\n' \
-        "$from" "$to" "$backup_now"
+    printf '::result {"from": "%s", "to": "%s", "ok": false, "volume": "%s", "previous_volume": "%s", "backup_now": "%s"}\n' \
+        "$from" "$to" "$new" "$previous" "$backup_now"
     exit "$rc"
 }
 trap put_back EXIT
 
-echo "::stage stop"
-immich_compose stop "${IMMICH_APP_SERVICES[@]}" database
-echo "::progress 30"
-
-echo "::stage set-aside"
-mv "$IMMICH_DB_DIR" "$aside"
-moved=true
-mkdir -m 700 "$IMMICH_DB_DIR"
-log_info "Moved the $from database to $aside"
-echo "::progress 40"
+echo "::stage switch"
+immich_compose stop database
+new=$(immich_new_volume)
+immich_set_db_volume "$new"
+switched=true
+log_info "The $from database stays on $previous; restoring into $new"
+echo "::progress 35"
 
 echo "::stage restore"
 immich_compose up -d --no-deps database
@@ -118,5 +119,5 @@ immich_set_version "$to"
 immich_compose up -d
 immich_wait_version "$to" "$WAIT"
 echo "::progress 100"
-printf '::result {"from": "%s", "to": "%s", "ok": true, "assets": "%s", "restore_errors": "%s", "set_aside": "%s", "backup_now": "%s"}\n' \
-    "$from" "$to" "$assets" "$errors" "$aside" "$backup_now"
+printf '::result {"from": "%s", "to": "%s", "ok": true, "assets": "%s", "restore_errors": "%s", "volume": "%s", "previous_volume": "%s", "backup_now": "%s"}\n' \
+    "$from" "$to" "$assets" "$errors" "$new" "$previous" "$backup_now"

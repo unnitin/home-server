@@ -51,6 +51,9 @@ class Mini:
     not_listening: set[int] = field(default_factory=set)
     containers_bad: set[str] = field(default_factory=set)
     immich_version: str = "v2.1.0"  # the server's and machine learning's image tag
+    # Where the database runs: "bind" (today's folder), "folder-volume" (the
+    # folder as a volume) or "volume" (its own, on Colima's disk)
+    db_mount: str = "bind"
     docker_down: bool = False
     serve_missing: set[int] = field(default_factory=set)
     funnel: set[int] = field(default_factory=set)
@@ -289,6 +292,34 @@ class Mini:
                     for c in names
                 ]
                 self.cmd(["docker", "inspect", *sorted(names)], json.dumps(inspect))
+                self._db_mount()
+
+    def _db_mount(self) -> None:
+        folder = "/Volumes/faststore/immich/database"
+        if self.db_mount == "bind":
+            mount = {"Type": "bind", "Source": folder}
+        else:
+            name = {"folder-volume": "immich-db-faststore"}.get(
+                self.db_mount, "immich-db-20261201t090000z"
+            )
+            mount = {
+                "Type": "volume",
+                "Name": name,
+                "Source": f"/var/lib/docker/{name}",
+            }
+            device = folder if self.db_mount == "folder-volume" else ""
+            options = (
+                {"device": device, "o": "bind", "type": "none"} if device else None
+            )
+            self.cmd(
+                ["docker", "volume", "inspect", name],
+                json.dumps([{"Name": name, "Driver": "local", "Options": options}]),
+            )
+        mount["Destination"] = "/var/lib/postgresql/data"
+        self.cmd(
+            ["docker", "inspect", "immich-db"],
+            json.dumps([{"Name": "/immich-db", "Mounts": [mount]}]),
+        )
 
     def _image(self, container: str) -> str:
         db = "ghcr.io/immich-app/postgres:16-vectorchord0.3.0-pgvectors0.2.1"

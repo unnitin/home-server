@@ -1013,6 +1013,15 @@ def build_server():
         return await run("launchd_install", service=service)
 
     @change(
+        "photos_db_move",
+        "Move Immich's database off the folder on faststore onto its own Docker "
+        "volume (backed up, restored, counted; the folder kept as it is). Returns "
+        "approval_required; then plan_execute.",
+    )
+    async def photos_db_move() -> Envelope:
+        return await run("photos_db_move")
+
+    @change(
         "updates_apply",
         "Upgrade Immich (target='immich', the only one so far) to a release: "
         "version='vX.Y.Z', or the latest. The plan backs the database up first and "
