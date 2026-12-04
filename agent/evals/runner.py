@@ -160,6 +160,8 @@ async def _run_one(
     from agent.evals.world import world
 
     toolset = sc.toolset if sc.toolset is not None else (profile.toolset or None)
+    if sc.scope == "curator" and sc.toolset is None:
+        toolset = None  # the curator scope is its own short list (policy.yaml)
     if toolset == "core":
         toolset = SMALL.get(sc.scope, toolset)
     if sc.task:
