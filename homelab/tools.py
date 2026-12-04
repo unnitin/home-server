@@ -21,7 +21,7 @@ from homelab.domains import actions, changes, context, curation, governance, hea
 from homelab.domains import logs
 from homelab.domains import media
 from homelab.domains import memory, network
-from homelab.domains import photo_rules, photos, review
+from homelab.domains import photo_rules, photos, review, suggest
 from homelab.domains import services
 from homelab.domains import storage, system, updates
 
@@ -83,6 +83,7 @@ ACTIONS: dict[str, Callable[..., dict[str, Any]]] = {
     "photos_propose": review.photos_propose,
     "curation_undo": review.curation_undo,
     "photos_album_add": photo_rules.photos_album_add,
+    "photos_suggest_albums": suggest.photos_suggest_albums,
     "tailscale_serve_reconcile": actions.tailscale_serve_reconcile,
     "storage_ensure_layout": actions.storage_ensure_layout,
     "power_ensure": actions.power_ensure,

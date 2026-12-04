@@ -36,6 +36,7 @@ output recorded on the mini (`tests/fixtures/exec/`).
 | `domains/updates.py` | `updates_check` (reports only) |
 | `domains/curation.py` | the read-only curation reports: `photos_albums`, `photos_album_profile`, `photos_unsorted`, `media_items` (Plex and Jellyfin joined by file) |
 | `domains/photo_rules.py` | saved photo rules (`curation_rules`, the helpers `curation_rule_save` runs on; every version in `state.db`, migration 0008), `photos_album_add` (a plan for a shared album or more than 20 photos), and the nightly engine (`homelab curate run`, io.homelab.curate) |
+| `domains/suggest.py` | `photos_suggest_albums`: unsorted photos grouped into trips and events, each a private `Review: New …` album |
 | `domains/review.py` | photo curation's review flow (08): `curation_rule_test`, `photos_propose` (a private `Review: <album>` album), the helpers `review_apply` runs on, `curation_changes` and `curation_undo`; reviews, "no" feedback and change sets in `state.db` (migration 0007) |
 | `adapters/releases.py` | the latest Immich release on GitHub: the one call that leaves the mini (fixed URL, nothing sent) |
 | `domains/health.py` | `system_overview`, built on the above, in parallel |

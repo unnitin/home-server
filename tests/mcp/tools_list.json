@@ -1612,6 +1612,35 @@
     "read_only": true
   },
   {
+    "name": "photos_suggest_albums",
+    "input": {
+      "properties": {
+        "since": {
+          "default": "180d",
+          "title": "Since",
+          "type": "string"
+        },
+        "kind": {
+          "default": "trips",
+          "enum": [
+            "trips",
+            "events"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "dry_run": {
+          "default": true,
+          "title": "Dry Run",
+          "type": "boolean"
+        }
+      },
+      "title": "photos_suggest_albumsArguments",
+      "type": "object"
+    },
+    "read_only": false
+  },
+  {
     "name": "photos_unsorted",
     "input": {
       "properties": {
