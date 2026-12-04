@@ -289,7 +289,11 @@ Each phase ships on its own, keeps every existing LaunchD job working, and ends 
   - It waits while the plan is pending. Approved, it runs it with `plan_execute`, waits for the upgrade job and texts how it went (or the rollback to use). Rejected or expired, nothing runs.
   - A version nobody decided on is offered again the next day; one that was rejected, failed or ran is never offered again. A new major version (v3 while v2 runs) is texted once as a notice (the `notices` table, migration 0006) and never offered.
   - Nothing in it approves or rejects a plan, and a test checks that no such call is in the module.
-- Next: the Takeout job.
+- Built 2026-12-04: `photos_import_takeout` (T2, a job).
+  - The plan binds the archives by name and size, so a changed archive stops it. It estimates the space (twice what the zips hold) and refuses unless faststore has 1.3 times that free. It also refuses unsafe zip entries, a source off the mounted tiers or reached through a link, and a work folder that still holds a previous import.
+  - The job (`scripts/takeout/import_takeout_job.sh`) is non-interactive and installs nothing. The importer runs from its own venv (`setup_takeout_env.sh`, once). It reports `::stage` and `::progress` lines, deletes the extracted copy once processed, and reads the Immich API key from the Keychain into its environment instead of a command line (the manual wrapper also stopped passing it there).
+  - The importer now fails when an upload can't happen; it used to log and exit 0.
+- Next: Jellyfin's first start after a reboot (over 60 s, D32), and `system_overview` over 2 KB.
 
 **Acceptance:** an Immich upgrade end-to-end from a non-Claude model, with the approval arriving by text, a DB backup taken, and a rollback tested. A plan with changed args or past its expiry is rejected.
 

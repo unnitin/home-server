@@ -315,6 +315,7 @@ ServiceOrAll = Literal[("all", *_MANIFEST.boot_order)]  # type: ignore[valid-typ
 Section = Literal[tuple(SECTIONS)]  # type: ignore[valid-type]
 LibraryOrAll = Literal[("all", *_MANIFEST.media.libraries)]  # type: ignore[valid-type]
 LogGroup = Literal["launchd", "modules"]
+TakeoutAlbums = Literal["folder", "none"]  # changes.ALBUM_MODES
 READ_ONLY = ToolAnnotations(
     readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False
 )
@@ -1043,6 +1044,26 @@ def build_server():
         target: str = "immich", to_version: Optional[str] = None
     ) -> Envelope:
         return await run("updates_rollback", target=target, to_version=to_version)
+
+    @change(
+        "photos_import_takeout",
+        "Import a Google Takeout (the takeout-*.zip files in source_path, by "
+        "default the manifest's takeout folder) into Immich with its dates, places "
+        "and albums, as a job of hours. The plan binds the archives and checks the "
+        "space. upload=false only processes them. Returns approval_required; then "
+        "plan_execute.",
+    )
+    async def photos_import_takeout(
+        source_path: Optional[str] = None,
+        upload: bool = True,
+        album_mode: TakeoutAlbums = "folder",
+    ) -> Envelope:
+        return await run(
+            "photos_import_takeout",
+            source_path=source_path,
+            upload=upload,
+            album_mode=album_mode,
+        )
 
     @change(
         "plan_execute",

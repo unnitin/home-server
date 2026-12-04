@@ -59,7 +59,7 @@ Each T2 tool returns `status: approval_required` with a `plan_id`, a human-reada
   - `updates_apply(target, version?)`: `version` is a release `vX.Y.Z`, or the latest. The plan backs the database up first and flags a major version, release notes that mention breaking changes, or notes GitHub didn't give. A downgrade is refused, because it's a rollback. A newer release out between approval and execution changes the plan, so it's refused.
   - `updates_rollback(target, to_version?)`: `to_version` is a release, or the version recorded before this one. It needs one of homelab's backups made at that version, and says what's lost: anything changed in Immich since that backup. The backup file is part of the plan's hash.
   - `photos_db_move()` (2026-12-01) moves the database off the faststore folder (virtiofs) onto its own Docker volume. Both tools switch the volume named by `IMMICH_DB_VOLUME` and keep the one switched away from; nothing is renamed or deleted.
-- `photos_import_takeout` waits for the Takeout job.
+- `photos_import_takeout(source_path?, upload=true, album_mode='folder'|'none')` (2026-12-04): the plan binds the archives (name and size), estimates the space (twice what they hold) and refuses unless faststore has 1.3 times that free. It also refuses unsafe archive entries, a source off the mounted tiers and a work folder that isn't empty. The job (`scripts/takeout/import_takeout_job.sh`) runs the importer from its own venv (`setup_takeout_env.sh`), installs nothing, and reads the Immich API key from the Keychain into its environment. Lock `immich`, so not beside an upgrade.
 
 | Tool | Params | Plan contents | Backed by |
 |---|---|---|---|

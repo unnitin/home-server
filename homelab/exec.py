@@ -346,6 +346,8 @@ ACTION_SCRIPTS: dict[str, Callable[[list[str]], bool]] = {
     "scripts/services/update_immich.sh": lambda a: len(a) == 4
     and (a[0], a[2]) == ("--from", "--to")
     and all(RELEASE.match(v) for v in (a[1], a[3])),
+    # T2: photos_import_takeout, after approval
+    "scripts/takeout/import_takeout_job.sh": lambda a: _takeout_args(a),
     "scripts/services/rollback_immich.sh": lambda a: len(a) == 6
     and (a[0], a[2], a[4]) == ("--from", "--to", "--backup")
     and all(RELEASE.match(v) for v in (a[1], a[3]))
@@ -354,6 +356,27 @@ ACTION_SCRIPTS: dict[str, Callable[[list[str]], bool]] = {
 
 
 RELEASE = re.compile(r"^v\d+\.\d+\.\d+$")
+TAKEOUT_FLAGS = {"--skip-upload", "--no-albums"}
+
+
+def _takeout_args(a: Sequence[str]) -> bool:
+    """--source DIR --work DIR [--skip-upload] [--no-albums]: the source a folder
+    on a storage tier, the work folder the manifest's, nothing else."""
+    if len(a) < 4 or (a[0], a[2]) != ("--source", "--work"):
+        return False
+    flags = list(a[4:])
+    if len(set(flags)) != len(flags) or not set(flags) <= TAKEOUT_FLAGS:
+        return False
+    m = _manifest()
+    mount = m.storage.tiers[m.photos.tier].mount
+    if a[3] != str(Path(mount) / m.photos.takeout_work_dir):
+        return False
+    source = a[1]
+    if ".." in Path(source).parts or not Path(source).is_absolute():
+        return False
+    mounts = {Path(t.mount) for t in m.storage.tiers.values()}
+    mounts |= {Path(os.path.realpath(p)) for p in mounts}
+    return any(p in Path(source).parents for p in mounts)
 
 
 def _immich_backup(path: str, version: str) -> bool:

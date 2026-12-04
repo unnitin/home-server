@@ -33,7 +33,8 @@ from typing import Any, Callable, Optional, Union
 
 from homelab import audit, config, jobs, notify, plans, policy
 from homelab import result as R
-from homelab.adapters import docker, launchd, releases
+from homelab.adapters import diskutil, docker, launchd, releases
+from homelab.adapters import takeout as takeout_zips
 from homelab.domains import actions
 
 APPROVE = "python3 -m homelab plan approve {id}"
@@ -501,6 +502,18 @@ def photos_db_move() -> dict:
     return propose("photos_db_move")
 
 
+def photos_import_takeout(
+    source_path: Optional[str] = None, upload: bool = True, album_mode: str = "folder"
+) -> dict:
+    """Import a Google Takeout into Immich, as a job (T2)."""
+    return propose(
+        "photos_import_takeout",
+        source_path=source_path,
+        upload=upload,
+        album_mode=album_mode,
+    )
+
+
 def updates_apply(target: str = "immich", version: Optional[str] = None) -> dict:
     """Upgrade Immich to a release, backed up first (T2)."""
     return propose("updates_apply", target=target, version=version)
@@ -910,6 +923,183 @@ def execute_updates_rollback(bound: dict[str, Any]) -> dict:
     )
 
 
+# --- photos_import_takeout ------------------------------------------------------
+
+TAKEOUT_JOB = config.REPO / "scripts" / "takeout" / "import_takeout_job.sh"
+TAKEOUT_RATE = 25 * 1024**2  # bytes a second, a rough guess for the whole import
+TAKEOUT_MARGIN = 1.3  # free space needed over the estimate (05, guards)
+ALBUM_MODES = ("folder", "none")
+GB = 1024**3
+
+
+def takeout_python(m: config.Manifest) -> Path:
+    """The importer's own Python, with its packages (setup_takeout_env.sh)."""
+    return Path(m.storage.state_dir).expanduser() / "takeout-venv" / "bin" / "python3"
+
+
+def _on_a_tier(m: config.Manifest, path: Path) -> Optional[str]:
+    """The tier a path is on, if that tier is really mounted."""
+    for name, tier in m.storage.tiers.items():
+        mount = Path(os.path.realpath(tier.mount))
+        if path == mount or mount in path.parents:
+            return name if diskutil.volume(tier.mount) else None
+    return None
+
+
+def _gb(n: float) -> str:
+    return f"{n / GB:.1f} GB"
+
+
+def prepare_photos_import_takeout(
+    source_path: Optional[str] = None, upload: bool = True, album_mode: str = "folder"
+) -> Outcome:
+    tool = "photos_import_takeout"
+    if album_mode not in ALBUM_MODES:
+        return R.error(f"album_mode is one of {', '.join(ALBUM_MODES)}")
+    m = config.load()
+    tier = m.photos.tier
+    mount = m.storage.tiers[tier].mount
+    checks = actions.guard_checks(m, (["colima", "immich"] if upload else []) + [tier])
+    if actions._guards_fail(checks):
+        return actions._refused(
+            tool,
+            f"{tier} must be mounted" + (", with Immich up" if upload else ""),
+            checks=checks,
+        )
+    raw = source_path or str(Path(mount) / m.photos.takeout_downloads)
+    source = Path(os.path.realpath(raw))  # a link can't take it off the tiers
+    if not _on_a_tier(m, source) or not source.is_dir():
+        return actions._refused(
+            tool, f"the source isn't a folder on a mounted storage tier ({raw})"
+        )
+    work = Path(mount) / m.photos.takeout_work_dir
+    if work.exists() and any(work.iterdir()):
+        return actions._refused(
+            tool,
+            f"the work folder holds a previous import's files: move or delete "
+            f"them first ({work})",
+        )
+    found = takeout_zips.scan(source)
+    if not found.zips:
+        return actions._refused(tool, f"no {takeout_zips.PATTERN} files in {source}")
+    if found.unsafe or found.unreadable:
+        bad = (found.unsafe + found.unreadable)[:3]
+        return actions._refused(
+            tool,
+            "some archives can't be imported safely: " + "; ".join(bad),
+        )
+    vol = diskutil.volume(mount)
+    free = diskutil.usage(vol).free if vol else 0
+    need = 2 * found.uncompressed  # extracted, then processed (extracted deleted)
+    if free < need * TAKEOUT_MARGIN:
+        return actions._refused(
+            tool,
+            f"{tier} has {_gb(free)} free; the import needs about {_gb(need)}, "
+            f"and {TAKEOUT_MARGIN}x that free to start",
+        )
+    python = takeout_python(m)
+    if not python.exists():
+        return actions._refused(
+            tool,
+            f"the importer's Python isn't set up ({python})",
+            hints=("On the mini: scripts/takeout/setup_takeout_env.sh",),
+        )
+    if upload and not _secret_set("immich_api_key"):
+        return actions._refused(
+            tool,
+            "uploading needs an Immich API key in the Keychain",
+            hints=(
+                "On the mini: python3 -m homelab secrets set immich_api_key",
+                "Or upload=false: process the photos without uploading them",
+            ),
+        )
+    count = len(found.zips)
+    processed = work / "processed"
+    hours = max(found.uncompressed / TAKEOUT_RATE / 3600, 0.1)
+    steps = [
+        f"Extract the {count} archives ({_gb(found.uncompressed)} inside) from "
+        f"{source} into {work}/extracted: only paths inside that folder",
+        f"Write each photo and video with its Takeout metadata (dates, places, "
+        f"descriptions) into {processed}, one folder per album",
+        f"Delete {work}/extracted once processed; the archives in {source} are kept",
+    ]
+    if upload:
+        steps.append(
+            f"Upload {processed} to Immich with immich-go, as the owner of the "
+            "Immich API key in the Keychain"
+            + (", one album per folder" if album_mode == "folder" else ", no albums")
+        )
+    else:
+        steps.append(f"Upload nothing: {processed} stays for a later import")
+    steps.append(f"Keep {processed} until you delete it")
+    effects = [
+        f"Uses about {_gb(need)} on {tier} at its peak ({_gb(free)} free now)",
+        f"Takes roughly {hours:.1f} hours: a rough guess at 25 MB/s for "
+        f"{_gb(found.uncompressed)}",
+        f"{found.media} photos and videos in {found.albums} folders (Google's year "
+        "folders count as albums too)",
+    ]
+    if upload:
+        effects.append(
+            "Immich is busy while it takes the uploads in: thumbnails, faces and "
+            "search are slow until its jobs catch up"
+        )
+    return Prepared(
+        bound={
+            "source": str(source),
+            "work": str(work),
+            "zips": found.zips,
+            "upload": bool(upload),
+            "album_mode": album_mode,
+        },
+        summary=(
+            f"Import {count} Takeout archives ({_gb(found.compressed)}) into Immich"
+            if upload
+            else f"Process {count} Takeout archives ({_gb(found.compressed)}) "
+            "without uploading"
+        ),
+        steps=steps,
+        effects=effects,
+        rollback=[
+            f"Nothing in {source} is changed or deleted",
+            "Uploaded photos can be removed in Immich (homelab never deletes "
+            "photos)",
+            f"Delete {work} to free its space",
+        ],
+        checks=checks,
+    )
+
+
+def _secret_set(name: str) -> bool:
+    from homelab import secrets
+
+    try:
+        return bool(secrets.get(name))
+    except Exception:
+        return False
+
+
+def execute_photos_import_takeout(bound: dict[str, Any]) -> dict:
+    argv = ["bash", str(TAKEOUT_JOB), "--source", bound["source"]]
+    argv += ["--work", bound["work"]]
+    if not bound["upload"]:
+        argv.append("--skip-upload")
+    if bound["album_mode"] == "none":
+        argv.append("--no-albums")
+    job = jobs.submit(
+        "photos_import_takeout",
+        argv,
+        tool="photos_import_takeout",
+        args={k: v for k, v in bound.items() if k != "zips"}
+        | {"archives": len(bound["zips"])},
+        lock=policy.load().lock_key("photos_import_takeout", {}),
+        timeout=48 * 3600,
+    )
+    return actions._started(
+        job, f"Importing {len(bound['zips'])} Takeout archives: job {job['id']}"
+    )
+
+
 CHANGES: dict[str, Change] = {
     "service_stop": Change(prepare_service_stop, execute_service_stop),
     "config_set": Change(prepare_config_set, execute_config_set),
@@ -917,6 +1107,9 @@ CHANGES: dict[str, Change] = {
     "photos_db_move": Change(prepare_photos_db_move, execute_photos_db_move),
     "updates_apply": Change(prepare_updates_apply, execute_updates_apply),
     "updates_rollback": Change(prepare_updates_rollback, execute_updates_rollback),
+    "photos_import_takeout": Change(
+        prepare_photos_import_takeout, execute_photos_import_takeout
+    ),
 }
 
 

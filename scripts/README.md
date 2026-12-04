@@ -16,7 +16,7 @@ scripts/
 ├── services/       # 🚀 Application deployment (10 scripts)
 ├── automation/     # 🤖 LaunchD & maintenance (3 scripts)
 ├── media/          # 📁 Media processing (5 scripts)
-└── takeout/        # 📸 Google Photos import (2 scripts)
+└── takeout/        # 📸 Google Photos import (4 scripts)
 ```
 
 **Dependency Flow**: `core` → `storage` → `infrastructure` → `services` → `automation`/`media`
@@ -104,7 +104,9 @@ scripts/
 | Script | Purpose | Used By |
 |--------|---------|---------|
 | [`takeout/enhanced_takeout_import.sh`](takeout/README.md#enhanced_takeout_importsh) | Enhanced Google Photos import | Manual |
-| [`takeout/enhanced_takeout_import.py`](takeout/DOCUMENTATION.md) | Python implementation for import | enhanced_takeout_import.sh |
+| [`takeout/enhanced_takeout_import.py`](takeout/DOCUMENTATION.md) | Python implementation for import | enhanced_takeout_import.sh, import_takeout_job.sh |
+| [`takeout/import_takeout_job.sh`](takeout/README.md#the-import-as-a-job-photos_import_takeout) | The import as a job: non-interactive, installs nothing, progress lines | MCP `photos_import_takeout`, after approval |
+| [`takeout/setup_takeout_env.sh`](takeout/README.md#the-import-as-a-job-photos_import_takeout) | Set up the importer's own Python (once, on the mini) | Manual |
 
 ---
 

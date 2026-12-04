@@ -87,6 +87,19 @@ brew install immich-app/immich-go/immich-go
 pip install -r requirements.txt
 ```
 
+## The import as a job (`photos_import_takeout`)
+
+Through MCP or the harness, an import is a plan you approve (T2), then a job of hours:
+
+```text
+photos_import_takeout(source_path=None, upload=true, album_mode="folder")
+```
+
+- **The plan** lists the `takeout-*.zip` files it will import (by default in the manifest's takeout folder, `/Volumes/faststore/takeout-downloads`) and binds them by name and size: an archive added or changed after you approve makes the plan refuse to run. It says how much space it needs (twice what the archives hold, extracted then processed) and refuses unless faststore has 1.3 times that free. It refuses archives with an entry that would land outside the work folder, a source that isn't on a mounted tier, and a work folder (`/Volumes/faststore/tmp/takeout-processed`) that still holds a previous import's files.
+- **The job** (`import_takeout_job.sh`) runs the importer non-interactively with `--progress` (the job's stage and percentage) and `--remove-extracted` (the extracted copy goes once processed; the archives are never touched). It installs nothing. The Immich API key comes from the Keychain (`python3 -m homelab secrets set immich_api_key`) into the importer's environment, never onto a command line.
+- `upload=false` only processes the photos; `album_mode="none"` uploads without an album per folder.
+- **Once, on the mini:** `scripts/takeout/setup_takeout_env.sh` makes the importer's own Python (a venv beside the state database) with `requirements.txt`, and says if ffmpeg or immich-go is missing (`brew install ffmpeg immich-app/immich-go/immich-go`).
+
 ## 📚 Documentation
 
 For detailed technical documentation, see: [DOCUMENTATION.md](./DOCUMENTATION.md)

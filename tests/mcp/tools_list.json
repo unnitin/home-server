@@ -1145,6 +1145,42 @@
     "read_only": false
   },
   {
+    "name": "photos_import_takeout",
+    "input": {
+      "properties": {
+        "source_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Path"
+        },
+        "upload": {
+          "default": true,
+          "title": "Upload",
+          "type": "boolean"
+        },
+        "album_mode": {
+          "default": "folder",
+          "enum": [
+            "folder",
+            "none"
+          ],
+          "title": "Album Mode",
+          "type": "string"
+        }
+      },
+      "title": "photos_import_takeoutArguments",
+      "type": "object"
+    },
+    "read_only": false
+  },
+  {
     "name": "photos_run_job",
     "input": {
       "properties": {
