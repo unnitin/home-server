@@ -63,6 +63,7 @@ services:
     app: Jellyfin
     data_tier: faststore                 # its own data: needed to start it
     data_dir: jellyfin
+    start_timeout: 240                   # its first start after a reboot takes over 60 s (D32)
     ports: [8096]
     health: { http: "http://localhost:8096/health", expect: 200 }
     depends_on: [faststore, warmstore]

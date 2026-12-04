@@ -96,6 +96,22 @@ map_plex() { echo '{"Web": {"mini.example.ts.net:32400": {"Handlers": {"/": {"Pr
     ! grep -q "off" "$CALLS" || false
 }
 
+@test "an app's start_timeout in the manifest is how long its start is waited for" {
+    mount_faststore
+    unset START_TIMEOUT
+    export HOMELAB_SVC_JELLYFIN_START_TIMEOUT=2
+    FAKE_DOWN_CHECKS=-1 run bash "$ROOT/scripts/services/start_jellyfin_safe.sh"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"did not answer http://localhost:8096/health within 2s"* ]] || false
+}
+
+@test "Jellyfin gets 240 s to start (its first start after a reboot is slow); Plex the default" {
+    unset START_TIMEOUT HOMELAB_SVC_JELLYFIN_START_TIMEOUT
+    source "$ROOT/config/homelab.env"
+    [ "$HOMELAB_SVC_JELLYFIN_START_TIMEOUT" = "240" ]
+    [ -z "${HOMELAB_SVC_PLEX_START_TIMEOUT:-}" ]
+}
+
 @test "a missing app is reported" {
     mount_faststore
     rm -r "$HOMELAB_APPS_DIR/Jellyfin.app"

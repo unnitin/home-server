@@ -432,6 +432,28 @@ def test_overview_of_a_healthy_box_is_small_and_ok(mini):
     assert R.size(r) < 2048 and r["summary"].startswith("All good")
 
 
+def test_overview_drops_checks_to_stay_under_its_limit(mini, monkeypatch):
+    """The worst first, as many as fit: fewer than MAX_CHECKS when their messages
+    are long (the rehearsal's VM came to 2,081 bytes with eight)."""
+    for name in ("warmstore", "coldstore"):
+        mini.tiers[name] = Tier(mounted=False, set_status="", members=[])
+    mini.orphans = ["disk6s2", "disk7s2", "disk8s2", "disk9s2"]
+    mini.unreadable = ["disk4", "disk5", "disk10"]
+    mini.held = {"io.homelab.colima", "io.homelab.media.watcher"}
+    mini.ready()
+    eight = health.overview()
+    assert len(eight["checks"]) == health.MAX_CHECKS
+    monkeypatch.setattr(health, "LIMIT", R.size(eight) - 1)
+    r = health.overview()
+    assert R.size(r) < health.LIMIT
+    assert r["truncated"] and health.MIN_CHECKS <= len(r["checks"]) < health.MAX_CHECKS
+    assert any("more checks: verbose=true" in h for h in r["hints"])
+    assert r["checks"] == eight["checks"][: len(r["checks"])]  # the worst kept
+    assert r["data"] == eight["data"]  # only checks go, never the state
+    full = health.overview(verbose=True)
+    assert len(full["checks"]) > health.MAX_CHECKS
+
+
 def test_overview_of_the_mini_today(mini):
     mini.tiers["warmstore"] = Tier(mounted=False, set_status="", members=[])
     mini.tiers["coldstore"] = Tier(mounted=False, set_status="", members=[])

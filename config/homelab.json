@@ -135,7 +135,8 @@
       "api": {
         "base": "http://localhost:8096",
         "secret": "jellyfin_api_key"
-      }
+      },
+      "start_timeout": 240
     },
     "landing": {
       "kind": "process",
