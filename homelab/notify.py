@@ -19,6 +19,10 @@ Both settings live in the login Keychain, set with `homelab notify setup`:
   (https://<mini>.<tailnet>.ts.net:8765). Without it, the text has the code only.
 No tool reads or changes either. A failed text never fails the plan: it can
 still be approved on the mini (`homelab plan approve`).
+
+`note(body)` texts something that isn't a plan, written by the server's own code
+(the daily update offer: a new major version, how an approved upgrade went).
+It never carries a code, and no tool calls it.
 """
 
 from __future__ import annotations
@@ -94,6 +98,18 @@ def text_plan(p: dict[str, Any]) -> dict[str, Any]:
     # The code is kept even when the send failed: a text can arrive late.
     plans.set_code(p["id"], code, "imessage" if not why else f"failed: {why}")
     return {"texted": not why, "why": why}
+
+
+def note(body: str) -> dict[str, Any]:
+    """Text the recipient a line from the server itself. {"texted", "why"}."""
+    to = recipient()
+    if not to:
+        return {"texted": False, "why": "no recipient is set"}
+    try:
+        r = imessage.send(to, f"Home server: {body}"[: imessage.MAX_TEXT])
+    except hexec.ExecError as err:
+        return {"texted": False, "why": str(err)[:200]}
+    return {"texted": r.ok, "why": "" if r.ok else imessage.why_failed(r)}
 
 
 def test_text() -> tuple[bool, str]:

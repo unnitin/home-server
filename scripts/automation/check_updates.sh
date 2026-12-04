@@ -3,10 +3,11 @@ set -euo pipefail
 
 # Report available updates. Report only: nothing is upgraded, pulled or restarted.
 #
-# Applying updates is disabled on purpose until Phase 5 adds version pinning, an
-# Immich database backup step and approval (docs/mcp-refactor/07-roadmap.md).
-# Immich releases can include breaking changes, so an unattended nightly
-# upgrade (what --apply used to do) is how a photo library gets broken.
+# An upgrade is a plan a person approves, never unattended: Immich releases can
+# include breaking changes, so an unattended nightly upgrade (what --apply used
+# to do) is how a photo library gets broken. The daily update offer
+# (io.homelab.updatecheck, `python3 -m homelab updates offer`) makes that plan,
+# with a database backup first, and texts it for approval.
 #
 # Usage: check_updates.sh
 #   IMMICH_SERVER (default http://localhost:<the manifest's Immich port>)
@@ -16,7 +17,7 @@ log_warn()  { echo "[WARN]  $(date '+%H:%M:%S') $*" >&2; }
 log_error() { echo "[ERROR] $(date '+%H:%M:%S') $*" >&2; }
 
 if [[ "${1:-}" == "--apply" ]]; then
-    log_error "--apply is disabled: updates need version pinning, a database backup and approval first (Phase 5)."
+    log_error "--apply is disabled: an upgrade is a plan a person approves (python3 -m homelab updates offer, or updates_apply over MCP)."
     log_error "Run without --apply to see what's available."
     exit 2
 fi

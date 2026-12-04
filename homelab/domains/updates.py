@@ -110,7 +110,10 @@ def check() -> dict:
         )
     for name, fn in (("plex", plex_api.version), ("jellyfin", jellyfin_api.version)):
         data[name] = {"running": optional(fn)[0]}
-    data["note"] = "Applying updates needs approval (Phase 5); this only reports."
+    data["note"] = (
+        "This only reports. An upgrade is a plan a person approves: updates_apply, "
+        "or the daily offer (io.homelab.updatecheck) that texts one."
+    )
     return R.make(
         checks,
         data,

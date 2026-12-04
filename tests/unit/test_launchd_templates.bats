@@ -57,7 +57,19 @@ render() {
     render
     run grep -c "__REPO__" "$OUT/io.homelab.updatecheck.plist"
     [ "$output" = "0" ]
-    grep -q "$ROOT/scripts/automation/check_updates.sh" "$OUT/io.homelab.updatecheck.plist"
+    grep -q "<string>$ROOT</string>" "$OUT/io.homelab.updatecheck.plist"
+}
+
+@test "updatecheck runs the update offer in daytime, with the MCP job's Python" {
+    render
+    plist="$OUT/io.homelab.updatecheck.plist"
+    args=""
+    for i in 0 1 2 3 4; do args="$args $(plutil -extract "ProgramArguments.$i" raw -o - "$plist")"; done
+    [ "$args" = " /opt/homebrew/bin/python3.11 -m homelab updates offer" ]
+    run plutil -extract ProgramArguments.5 raw -o - "$plist"
+    [ "$status" -ne 0 ]
+    [ "$(plutil -extract StartCalendarInterval.Hour raw -o - "$plist")" = "10" ]
+    [ "$(plutil -extract AbandonProcessGroup raw -o - "$plist")" = "true" ]
 }
 
 # Installing for real, with launchctl stubbed (HOMELAB_ALLOW_WORKTREE: the tests

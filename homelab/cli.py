@@ -259,6 +259,15 @@ def cmd_snapshot(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_updates_offer(args: argparse.Namespace) -> int:
+    """The daily update offer (io.homelab.updatecheck): a plan, never an approval."""
+    from homelab import update_offers
+
+    out = update_offers.offer(wait=not args.no_wait)
+    print(json.dumps(out))
+    return 0
+
+
 def cmd_history(args: argparse.Namespace) -> int:
     from homelab import tools
 
@@ -625,6 +634,17 @@ def build_parser() -> argparse.ArgumentParser:
     rj.add_argument("plan_id")
     rj.add_argument("--note", help="recorded with the decision")
     rj.set_defaults(fn=cmd_plan_decide)
+    up = top.add_parser("updates", help="the daily update offer")
+    sub = up.add_subparsers(dest="command", required=True)
+    of = sub.add_parser(
+        "offer",
+        help="offer the newest Immich in its major version as a plan, texted; "
+        "run it once a person approves it",
+    )
+    of.add_argument(
+        "--no-wait", action="store_true", help="make the plan and stop (nothing runs)"
+    )
+    of.set_defaults(fn=cmd_updates_offer)
     bd = top.add_parser("bundle", help="a redacted log bundle (logs_collect)")
     bd.add_argument("--since", default="24h")
     bd.set_defaults(fn=cmd_bundle)

@@ -55,11 +55,12 @@ Sundays at 05:00, `python3 -m agent run weekly_maintenance --profile local`: the
 ---
 
 ### **io.homelab.updatecheck.plist** - Maintenance
-Weekly automated update checks for all system components.
+The daily update offer: `python3.11 -m homelab updates offer` (`homelab/update_offers.py`).
 
-**Service**: Update checker script  
-**Trigger**: Weekly (Sunday 2 AM)  
-**Purpose**: Automated maintenance and update notifications
+**Trigger**: `StartCalendarInterval`, daily 10:00 (when someone is awake to approve)  
+**What it does**: the newest Immich release in the running major version becomes an `updates_apply` plan, texted with its code. It runs only after a person approves it (the text's link, the harness, or `homelab plan approve` on the mini), and the job then texts how the upgrade went. A version nobody decided on is offered again the next day; a rejected one never. A new major version only gets a one-time notice. Nothing is ever approved by the job.  
+**Check**: `/tmp/homelab-updatecheck.out`, and `homelab plan list --state all`  
+**Report only**: `scripts/automation/check_updates.sh` still prints what's outdated (Homebrew and Immich) and changes nothing
 
 ---
 

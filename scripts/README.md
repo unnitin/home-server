@@ -88,7 +88,7 @@ scripts/
 | Script | Purpose | Used By |
 |--------|---------|---------|
 | [`automation/configure_launchd.sh`](automation/README.md#configure_launchdsh) | LaunchD service setup | setup_full.sh, setup_flags.sh |
-| [`automation/check_updates.sh`](automation/README.md#check_updatessh) | Update monitoring | LaunchD io.homelab.updatecheck |
+| [`automation/check_updates.sh`](automation/README.md#check_updatessh) | Update report (changes nothing) | Manual; the daily LaunchD io.homelab.updatecheck runs `homelab updates offer` |
 | [`automation/setup_media_processing.sh`](automation/README.md#setup_media_processingsh) | Media automation setup | setup_full.sh, setup_flags.sh |
 
 ### **📁 Media Module**

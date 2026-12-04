@@ -343,7 +343,7 @@ scripts/automation/configure_launchd.sh
 | Landing Page | `io.homelab.landing.plist` | HTTP server and HTTPS serving |
 | Media Watcher | `io.homelab.media.watcher.plist` | Automated media processing |
 | Tailscale | `io.homelab.tailscale.plist` | Auto-start VPN connection |
-| Updates | `io.homelab.updatecheck.plist` | Weekly update checks |
+| Updates | `io.homelab.updatecheck.plist` | Daily at 10:00: a newer Immich in its major version becomes a plan, texted for approval (`homelab updates offer`) |
 | Snapshots | `io.homelab.snapshot.plist` | Every 15 min: history, incidents and versions in the state database |
 
 ### Verification
@@ -542,7 +542,7 @@ pgrep -f "Plex Media Server" | xargs ps -p
 ./scripts/automation/check_updates.sh
 
 # Apply updates when ready
-./scripts/automation/check_updates.sh   # report only: --apply is disabled until Phase 5 (D11)
+./scripts/automation/check_updates.sh   # report only; an upgrade is a plan you approve (homelab updates offer)
 ```
 
 ### Backup Procedures

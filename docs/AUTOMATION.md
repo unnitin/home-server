@@ -301,32 +301,32 @@ It prunes as it goes (full snapshots for 14 days, then one a day; metrics hourly
 
 ### **io.homelab.updatecheck.plist** - Maintenance
 
-**Purpose**: Weekly automated update checks
+**Purpose**: The daily update offer: `python3.11 -m homelab updates offer` (`homelab/update_offers.py`)
 
-**Schedule**: Every Sunday at 2:00 AM
+**Schedule**: Daily at 10:00, when someone is awake to approve
 ```xml
 <key>StartCalendarInterval</key>
 <dict>
-    <key>Weekday</key>
-    <integer>0</integer>
     <key>Hour</key>
-    <integer>2</integer>
+    <integer>10</integer>
     <key>Minute</key>
     <integer>0</integer>
 </dict>
 ```
 
 **What it does**:
-- Checks for Homebrew updates
-- Checks for Docker image updates  
-- Checks for macOS updates
-- Generates update report
-- Logs results to `/tmp/update-check.log`
+- Reads the version Immich runs (its image tag) and Immich's releases on GitHub
+- Makes the newest release in the running major version an `updates_apply` plan, texted with its code (a database backup is its first step)
+- Waits while it's pending; once a person approves it (the text's link, the harness, or `homelab plan approve`), runs it and texts how the upgrade went
+- Offers a version nobody decided on again the next day, and a rejected one never
+- Texts a new major version once as a notice, and never offers it
+- Never approves or rejects a plan itself
+- Logs to `/tmp/homelab-updatecheck.out`
 
 **Manual execution**:
 ```bash
 ./scripts/automation/check_updates.sh
-./scripts/automation/check_updates.sh   # report only: --apply is disabled until Phase 5 (D11)
+./scripts/automation/check_updates.sh   # report only; an upgrade is a plan you approve (homelab updates offer)
 ```
 
 ---
@@ -577,7 +577,7 @@ docker ps > /dev/null 2>&1 && echo "Docker ready"
 cat /tmp/update-check.log
 
 # Apply updates when ready
-./scripts/automation/check_updates.sh   # report only: --apply is disabled until Phase 5 (D11)
+./scripts/automation/check_updates.sh   # report only; an upgrade is a plan you approve (homelab updates offer)
 ```
 
 ### Custom Maintenance Tasks
