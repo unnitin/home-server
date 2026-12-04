@@ -284,7 +284,12 @@ Each phase ships on its own, keeps every existing LaunchD job working, and ends 
 - Found by that approval: the link's Approve button answered "Invalid Origin header" on a phone. The page sent `Referrer-Policy: no-referrer`, and under it a browser posts a form with `Origin: null`, which the host guard refuses. The page now sends `same-origin`; the guard is as strict as before.
 - Deployed 2026-12-03 (`deploy-2026-12-03-p5d`). Found the next morning: the server's access log (uvicorn's, in `/tmp/homelab-mcp.out`) recorded each page address whole, its `?c=` code included, though no log should ever get a code. It now keeps the path and drops the query (`HideQuery` in `approval_page.py`). The four logged codes were for a plan already run, so none could approve anything; they were blanked in place.
 - Left for Phase 5's acceptance: an upgrade driven by a non-Claude model through the harness, and a rollback on the live Immich (rehearsed on a copy so far).
-- Next: the Takeout job, and the update job that only makes plans.
+- Built 2026-12-04: the update job that only makes plans (`homelab/update_offers.py`, `python3 -m homelab updates offer`). `io.homelab.updatecheck` now runs it daily at 10:00 instead of the report-only `check_updates.sh` at 03:00, since a 15-minute plan needs someone awake.
+  - The newest Immich release in the running major version becomes an `updates_apply` plan, requested by `updatecheck` and texted like any other.
+  - It waits while the plan is pending. Approved, it runs it with `plan_execute`, waits for the upgrade job and texts how it went (or the rollback to use). Rejected or expired, nothing runs.
+  - A version nobody decided on is offered again the next day; one that was rejected, failed or ran is never offered again. A new major version (v3 while v2 runs) is texted once as a notice (the `notices` table, migration 0006) and never offered.
+  - Nothing in it approves or rejects a plan, and a test checks that no such call is in the module.
+- Next: the Takeout job.
 
 **Acceptance:** an Immich upgrade end-to-end from a non-Claude model, with the approval arriving by text, a DB backup taken, and a rollback tested. A plan with changed args or past its expiry is rejected.
 

@@ -19,9 +19,9 @@ Automation layer managing LaunchD services, scheduled tasks, system monitoring, 
 
 #### **check_updates.sh**
 **Purpose**: Report available updates (report only: nothing is upgraded, pulled or restarted)
-**Usage**: Run nightly at 03:00 by LaunchD `io.homelab.updatecheck`; output in `/tmp/homelab-updatecheck.out`
+**Usage**: `./scripts/automation/check_updates.sh`, by hand. (LaunchD `io.homelab.updatecheck` ran it nightly until 2026-12-04; it now runs the daily update offer, `python3 -m homelab updates offer`, which makes a plan to approve by text.)
 **Features**: Outdated Homebrew packages; running Immich version vs. the latest release, with a release-notes link
-**Note**: `--apply` is refused until Phase 5 adds version pinning, a database backup and approval. Unattended Immich upgrades can break the library
+**Note**: `--apply` is refused: an upgrade is a plan a person approves. Unattended Immich upgrades can break the library
 
 ### **Media Automation Setup**
 
@@ -40,7 +40,7 @@ Automation layer managing LaunchD services, scheduled tasks, system monitoring, 
 ```
 scripts/automation/
 ├── configure_launchd.sh         # LaunchD service setup
-├── check_updates.sh            # Update monitoring
+├── check_updates.sh            # Update report (changes nothing)
 ├── setup_media_processing.sh   # Media automation setup
 └── README.md                   # This documentation
 ```

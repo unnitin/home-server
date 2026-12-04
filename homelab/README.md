@@ -57,7 +57,8 @@ Phase 5: changes that wait for a person (T2).
 | Module | What |
 |---|---|
 | `plans.py` | plans in `state.db`: pending for 15 minutes (the policy's `plan_ttl`), approved or rejected once (with the code texted for it, or `homelab plan approve|reject`; never a tool), run once; each bound to a hash of exactly what it will do. A code's hash never leaves this module, and 5 wrong codes reject the plan |
-| `notify.py`, `adapters/imessage.py` | texts each new plan with its code and the `/approve` link, over iMessage from the mini's Messages app (a fixed AppleScript, `adapters/send_imessage.applescript`); the recipient and the link's address are in the Keychain (`homelab notify setup`) |
+| `notify.py`, `adapters/imessage.py` | texts each new plan with its code and the `/approve` link, over iMessage from the mini's Messages app (a fixed AppleScript, `adapters/send_imessage.applescript`); the recipient and the link's address are in the Keychain (`homelab notify setup`). `note()` texts the server's own lines (the update offer's notices), never a code |
+| `update_offers.py` | `homelab updates offer` (io.homelab.updatecheck, daily 10:00): the newest Immich in the running major version becomes an `updates_apply` plan, texted; it runs once a person approves it, then the outcome is texted. Never decides a plan; a new major version is a one-time notice (`notices` table) |
 | `domains/changes.py` | the T2 changes (`service_stop`, `config_set`, `launchd_install`), each a `prepare` (reads only, gives the plan) and an `execute`; `plan_execute` prepares the change again and runs it only if the hash still matches; `plan_status`, `plan_list` |
 | `config.py` (`write_local`) | writes `homelab.local.yaml` and renders its `.json` and `.env`, without PyYAML, validated against the committed manifest; the old file is kept as `.bak` |
 

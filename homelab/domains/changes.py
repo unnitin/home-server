@@ -562,6 +562,13 @@ def _immich_ready(tool: str, m: config.Manifest) -> Union[tuple[str, list], dict
     return current, checks
 
 
+def immich_running(m: Optional[config.Manifest] = None) -> Optional[str]:
+    """The version Immich's server runs, from its image tag (vX.Y.Z), or None if
+    it isn't a pinned version: what an upgrade plan starts from."""
+    tag = _tag(_immich_images(m or config.load()).get("immich-server", ""))
+    return tag if _version(tag) else None
+
+
 FOLDER_VOLUME = "immich-db-faststore"  # the folder as a volume (lib/immich.sh)
 PGDATA = "/var/lib/postgresql/data"
 
