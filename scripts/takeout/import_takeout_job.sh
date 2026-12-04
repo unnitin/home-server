@@ -60,12 +60,12 @@ args=(--takeout-dir "$SOURCE" --output-dir "$WORK" --progress --remove-extracted
 if [[ "$UPLOAD" == 1 ]]; then
     command -v immich-go >/dev/null 2>&1 || { log_error "immich-go isn't installed: brew install immich-app/immich-go/immich-go"; exit 2; }
     if [[ "${TEST_MODE:-0}" == 1 ]]; then
-        key="${IMMICH_API_KEY:-}"
+        credential="${IMMICH_API_KEY:-}"
     else
-        key=$(security find-generic-password -s homelab -a immich_api_key -w 2>/dev/null || true)
+        credential=$(security find-generic-password -s homelab -a immich_api_key -w 2>/dev/null || true)
     fi
-    [[ -n "$key" ]] || { log_error "no Immich API key: python3 -m homelab secrets set immich_api_key"; exit 2; }
-    export IMMICH_API_KEY="$key"
+    [[ -n "$credential" ]] || { log_error "no Immich API key: python3 -m homelab secrets set immich_api_key"; exit 2; }
+    export IMMICH_API_KEY="$credential"
     args+=(--immich-server "http://localhost:${HOMELAB_SVC_IMMICH_PORTS%% *}")
     [[ "$ALBUMS" == 1 ]] || args+=(--no-albums)
 else
