@@ -167,3 +167,53 @@ def test_an_upload_that_cant_happen_fails_the_run(takeout, tmp_path):
     assert result.returncode == 1
     assert "immich-go not found" in result.stderr
     assert "k-123" not in result.stdout + result.stderr
+
+
+def test_dates_are_right_for_every_kind_of_file(tmp_path):
+    """D20: a JPEG without a date gets Google's time in UTC marked +00:00; a
+    camera's own (local) date is kept; a PNG is copied, not counted as an
+    error; and every file's modification time is when it was taken."""
+    src = tmp_path / "takeout"
+    src.mkdir()
+    root = "Takeout/Google Photos/Dates"
+    taken = 1703764800  # 2023-12-28 12:00:00 UTC
+    meta = json.dumps({"photoTakenTime": {"timestamp": str(taken)}})
+    camera_exif = piexif.dump(
+        {
+            "0th": {},
+            "Exif": {piexif.ExifIFD.DateTimeOriginal: b"2023:12:28 17:30:00"},
+            "GPS": {},
+            "1st": {},
+            "thumbnail": None,
+        }
+    )
+    camera, png = io.BytesIO(), io.BytesIO()
+    Image.new("RGB", (8, 8), "blue").save(camera, "JPEG", exif=camera_exif)
+    Image.new("RGB", (8, 8), "green").save(png, "PNG")
+    with zipfile.ZipFile(src / "takeout-001.zip", "w") as z:
+        for name, data in (
+            ("plain.jpg", _jpeg()),
+            ("camera.jpg", camera.getvalue()),
+            ("shot.png", png.getvalue()),
+        ):
+            z.writestr(f"{root}/{name}", data)
+            z.writestr(f"{root}/{name}.supplemental-metadata.json", meta)
+
+    result, out = _run(src, tmp_path, "--skip-upload", "--progress")
+    assert result.returncode == 0, result.stderr
+    done = out / "processed" / "Dates"
+
+    plain = piexif.load(str(done / "plain.jpg"))["Exif"]
+    assert plain[piexif.ExifIFD.DateTimeOriginal] == b"2023:12:28 12:00:00"
+    assert plain[36881] == b"+00:00"  # OffsetTimeOriginal: it's UTC
+    kept = piexif.load(str(done / "camera.jpg"))["Exif"]
+    assert kept[piexif.ExifIFD.DateTimeOriginal] == b"2023:12:28 17:30:00"
+    assert 36881 not in kept
+    for name in ("plain.jpg", "camera.jpg", "shot.png"):
+        assert int((done / name).stat().st_mtime) == taken, name
+
+    res = json.loads(
+        next(x for x in result.stdout.splitlines() if x.startswith("::result "))[9:]
+    )
+    assert res["errors"] == 0 and res["processed_images"] == 3
+    assert res["dated_by_file_time"] == 1

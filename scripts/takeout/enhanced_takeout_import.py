@@ -97,6 +97,7 @@ class TakeoutProcessor:
             "skipped_files": 0,
             "errors": 0,
             "albums_created": 0,
+            "dated_by_file_time": 0,  # formats piexif can't write: PNG, HEIC, …
         }
 
         # Supported file types
@@ -187,6 +188,26 @@ class TakeoutProcessor:
             logger.error(f"Failed to parse metadata from {json_path}: {e}")
             return {}
 
+    # EXIF tags piexif writes by number: the offset from UTC of DateTime,
+    # DateTimeOriginal and DateTimeDigitized (EXIF 2.31)
+    OFFSET_TIME, OFFSET_ORIGINAL, OFFSET_DIGITIZED = 36880, 36881, 36882
+    EXIF_WRITABLE = {".jpg", ".jpeg"}
+
+    @staticmethod
+    def taken_at(metadata: Dict) -> Optional[int]:
+        """When the photo was taken, as Google records it (a UTC timestamp)."""
+        try:
+            return int(metadata.get("photoTakenTime", {}).get("timestamp"))
+        except (TypeError, ValueError):
+            return None
+
+    @staticmethod
+    def stamp_file_time(path: Path, taken: Optional[int]) -> None:
+        """The file's modification time = when it was taken: what Immich falls
+        back on for a file without a date of its own (D20)."""
+        if taken is not None:
+            os.utime(path, (taken, taken))
+
     def convert_timestamp_to_exif(self, timestamp: str) -> str:
         """Convert Unix timestamp to EXIF date format."""
         try:
@@ -231,7 +252,19 @@ class TakeoutProcessor:
     def process_image_metadata(
         self, image_path: Path, metadata: Dict, output_path: Path
     ) -> bool:
-        """Process and embed metadata into image file."""
+        """Process and embed metadata into image file.
+
+        Dates (D20): a date the camera wrote is kept, since it's the photo's own
+        local time. A JPEG without one gets Google's time in UTC, marked +00:00
+        so the moment is right. A format piexif can't write (PNG, HEIC: HEIC
+        keeps its own EXIF) is copied as it is. Every file's modification time
+        is set to when it was taken."""
+        taken = self.taken_at(metadata)
+        if image_path.suffix.lower() not in self.EXIF_WRITABLE:
+            shutil.copy2(image_path, output_path)
+            self.stamp_file_time(output_path, taken)
+            self.stats["dated_by_file_time"] += 1
+            return True
         try:
             # Load existing EXIF data
             try:
@@ -246,19 +279,20 @@ class TakeoutProcessor:
                     "thumbnail": None,
                 }
 
-            # Set timestamp from photoTakenTime
-            if "photoTakenTime" in metadata:
-                timestamp = metadata["photoTakenTime"].get("timestamp")
-                if timestamp:
-                    exif_time = self.convert_timestamp_to_exif(timestamp)
-                    if exif_time:
-                        exif_dict["Exif"][
-                            piexif.ExifIFD.DateTimeOriginal
-                        ] = exif_time.encode()
-                        exif_dict["Exif"][
-                            piexif.ExifIFD.DateTimeDigitized
-                        ] = exif_time.encode()
-                        exif_dict["0th"][piexif.ImageIFD.DateTime] = exif_time.encode()
+            # Set the date from photoTakenTime, unless the camera wrote one
+            camera_date = exif_dict.get("Exif", {}).get(piexif.ExifIFD.DateTimeOriginal)
+            if taken is not None and not camera_date:
+                exif_time = self.convert_timestamp_to_exif(str(taken))
+                if exif_time:
+                    exif = exif_dict.setdefault("Exif", {})
+                    exif[piexif.ExifIFD.DateTimeOriginal] = exif_time.encode()
+                    exif[piexif.ExifIFD.DateTimeDigitized] = exif_time.encode()
+                    exif[self.OFFSET_ORIGINAL] = b"+00:00"
+                    exif[self.OFFSET_DIGITIZED] = b"+00:00"
+                    exif_dict.setdefault("0th", {})[
+                        piexif.ImageIFD.DateTime
+                    ] = exif_time.encode()
+                    exif[self.OFFSET_TIME] = b"+00:00"
 
             # Set GPS data
             if "geoData" in metadata:
@@ -291,6 +325,7 @@ class TakeoutProcessor:
             # Save EXIF data
             exif_bytes = piexif.dump(exif_dict)
             piexif.insert(exif_bytes, str(output_path))
+            self.stamp_file_time(output_path, taken)
 
             return True
 
@@ -298,6 +333,7 @@ class TakeoutProcessor:
             logger.error(f"Failed to process image metadata for {image_path}: {e}")
             # Fallback: just copy the file
             shutil.copy2(image_path, output_path)
+            self.stamp_file_time(output_path, taken)
             return False
 
     def process_video_metadata(
@@ -355,6 +391,7 @@ class TakeoutProcessor:
                 # Replace original with updated file
                 temp_output.replace(output_path)
 
+            self.stamp_file_time(output_path, self.taken_at(metadata))
             return True
 
         except Exception as e:
@@ -540,6 +577,7 @@ class TakeoutProcessor:
         logger.info(f"  Videos processed: {self.stats['processed_videos']}")
         logger.info(f"  Albums created: {self.stats['albums_created']}")
         logger.info(f"  Files skipped: {self.stats['skipped_files']}")
+        logger.info(f"  Dated by file time only: {self.stats['dated_by_file_time']}")
         logger.info(f"  Errors: {self.stats['errors']}")
 
 
