@@ -15,12 +15,17 @@ A wrong code counts against the plan, and the fifth rejects it
 (plans.check_code). Approving doesn't run anything: whoever asked runs the
 plan with plan_execute, before it expires. The page sits behind HostGuard,
 so a form posted from any other site is refused (403 for its Origin).
+
+The server's access log keeps each request's path but never its query
+(HideQuery, log_config): the page's address carries its code.
 """
 
 from __future__ import annotations
 
+import copy
 import html
 import json
+import logging
 import re
 from typing import Any, Optional
 from urllib.parse import parse_qs
@@ -237,3 +242,27 @@ def _fields(raw: bytes, as_json: bool) -> dict[str, Any]:
         "decision": (form.get("decision") or [""])[0],
         "via": "page",
     }
+
+
+class HideQuery(logging.Filter):
+    """Drops the query from uvicorn's access log: a page's address carries its
+    code (`?c=...`), and no log ever gets a code. The path stays, so the log
+    still says which plan's page was asked for and what it answered."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args  # (client, method, path with query, http version, status)
+        if isinstance(args, tuple) and len(args) > 2 and isinstance(args[2], str):
+            path, query, _ = args[2].partition("?")
+            if query:
+                record.args = args[:2] + (path + "?<hidden>",) + args[3:]
+        return True
+
+
+def log_config() -> dict[str, Any]:
+    """uvicorn's own logging, with HideQuery on its access log's handler."""
+    from uvicorn.config import LOGGING_CONFIG
+
+    cfg = copy.deepcopy(LOGGING_CONFIG)
+    cfg.setdefault("filters", {})["hide_query"] = {"()": HideQuery}
+    cfg["handlers"]["access"].setdefault("filters", []).append("hide_query")
+    return cfg
