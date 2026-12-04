@@ -257,6 +257,10 @@
       "tier": "T2",
       "lock": "immich"
     },
+    "photos_import_takeout": {
+      "tier": "T2",
+      "lock": "immich"
+    },
     "plan_execute": "T2"
   }
 }

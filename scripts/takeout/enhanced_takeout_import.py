@@ -4,6 +4,11 @@ Enhanced Google Photos Takeout Import Script for Immich
 Processes Google Photos takeout data with full metadata preservation.
 
 Usage: python3 enhanced_takeout_import.py [options]
+
+As the photos_import_takeout job (import_takeout_job.sh) it runs with
+--progress (::stage, ::progress and ::result lines for the job's status) and
+--remove-extracted, and takes the Immich API key from IMMICH_API_KEY, never
+from its command line.
 """
 
 import os
@@ -15,8 +20,8 @@ import argparse
 import subprocess
 import logging
 from datetime import datetime, timezone
-from pathlib import Path
-from typing import Dict
+from pathlib import Path, PurePosixPath
+from typing import Dict, Optional
 import piexif
 import ffmpeg
 
@@ -71,13 +76,20 @@ class TakeoutProcessor:
         self,
         takeout_dir: str,
         output_dir: str,
-        immich_server: str = None,
-        api_key: str = None,
+        immich_server: Optional[str] = None,
+        api_key: Optional[str] = None,
+        progress: bool = False,
+        remove_extracted: bool = False,
+        albums: bool = True,
     ):
         self.takeout_dir = Path(takeout_dir)
         self.output_dir = Path(output_dir)
         self.immich_server = immich_server
         self.api_key = api_key
+        self.progress = progress
+        self.remove_extracted = remove_extracted
+        self.albums = albums
+        self.uploaded = False
         self.stats = {
             "total_files": 0,
             "processed_images": 0,
@@ -110,6 +122,22 @@ class TakeoutProcessor:
         # Create output directory
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
+    def mark(self, kind: str, value) -> None:
+        """A job's status line (::stage NAME, ::progress N, ::result {json})."""
+        if self.progress:
+            if kind == "result":
+                value = json.dumps(value)
+            print(f"::{kind} {value}", flush=True)
+
+    @staticmethod
+    def safe_member(name: str) -> bool:
+        """Whether a zip entry stays inside the extraction folder (the same rule
+        as homelab/adapters/takeout.py, whose plan refuses archives with others)."""
+        if not name or name.startswith(("/", "\\")) or "\\" in name:
+            return False
+        parts = PurePosixPath(name).parts
+        return bool(parts) and ".." not in parts and ":" not in parts[0]
+
     def extract_archives(self) -> None:
         """Extract all takeout zip files to a temporary directory."""
         logger.info("Extracting takeout archives...")
@@ -125,14 +153,23 @@ class TakeoutProcessor:
         self.extraction_dir = self.output_dir / "extracted"
         self.extraction_dir.mkdir(exist_ok=True)
 
-        for zip_file in zip_files:
+        self.mark("stage", "extract")
+        for n, zip_file in enumerate(sorted(zip_files), 1):
             logger.info(f"Extracting {zip_file.name}...")
             try:
                 with zipfile.ZipFile(zip_file, "r") as zip_ref:
-                    zip_ref.extractall(self.extraction_dir)
+                    for info in zip_ref.infolist():
+                        if not self.safe_member(info.filename):
+                            logger.error(
+                                f"Skipped {info.filename!r}: outside the folder"
+                            )
+                            self.stats["errors"] += 1
+                            continue
+                        zip_ref.extract(info, self.extraction_dir)
             except Exception as e:
                 logger.error(f"Failed to extract {zip_file}: {e}")
                 self.stats["errors"] += 1
+            self.mark("progress", round(40 * n / len(zip_files)))
 
         # Find the Google Photos directory
         self.photos_dir = self.extraction_dir / "Takeout" / "Google Photos"
@@ -409,11 +446,10 @@ class TakeoutProcessor:
             # Check if immich-go is available
             subprocess.run(["immich-go", "--version"], check=True, capture_output=True)
         except (subprocess.CalledProcessError, FileNotFoundError):
-            logger.error(
+            raise RuntimeError(
                 "immich-go not found. Please install from "
                 "https://github.com/immich-app/immich-go"
             )
-            return
 
         # Wait for Immich to be ready (up to 2 minutes)
         import urllib.request
@@ -430,34 +466,29 @@ class TakeoutProcessor:
             except Exception:
                 pass
             if attempt == 23:
-                logger.error(
+                raise RuntimeError(
                     "Immich did not become ready after 2 minutes. Aborting upload."
                 )
-                return
             logger.info(f"Immich not ready, retrying in 5s... ({attempt + 1}/24)")
             time.sleep(5)
 
         # Upload entire processed directory in one call, using folder names as albums
         logger.info("Uploading to Immich...")
-        try:
-            cmd = [
-                "immich-go",
-                "upload",
-                "from-folder",
-                "-s",
-                self.immich_server,
-                "-k",
-                self.api_key,
-                "--folder-as-album",
-                "FOLDER",
-                "--pause-immich-jobs=false",
-                str(processed_dir),
-            ]
+        self.mark("stage", "upload")
+        cmd = ["immich-go", "upload", "from-folder", "-s", self.immich_server]
+        cmd += ["-k", self.api_key]
+        if self.albums:
+            cmd += ["--folder-as-album", "FOLDER"]
+        cmd += ["--pause-immich-jobs=false", str(processed_dir)]
+        try:  # the command line is never logged: it holds the key
             subprocess.run(cmd, check=True)
-            logger.info("Upload to Immich completed successfully.")
         except subprocess.CalledProcessError as e:
-            logger.error(f"Upload to Immich failed: {e}")
             self.stats["errors"] += 1
+            raise RuntimeError(
+                f"Upload to Immich failed: immich-go exited {e.returncode}"
+            )
+        self.uploaded = True
+        logger.info("Upload to Immich completed successfully.")
 
     def process_all(self) -> None:
         """Process all takeout data."""
@@ -467,15 +498,38 @@ class TakeoutProcessor:
         self.extract_archives()
 
         # Process each album directory
-        for album_dir in self.photos_dir.iterdir():
-            if album_dir.is_dir() and not album_dir.name.startswith("."):
-                self.process_album(album_dir)
+        self.mark("stage", "process")
+        albums = [
+            d
+            for d in sorted(self.photos_dir.iterdir())
+            if d.is_dir() and not d.name.startswith(".")
+        ]
+        for n, album_dir in enumerate(albums, 1):
+            self.process_album(album_dir)
+            self.mark("progress", 40 + round(50 * n / len(albums)))
+
+        # The processed copy is what's uploaded; the archives stay where they are
+        if (
+            self.remove_extracted
+            and self.extraction_dir == self.output_dir / "extracted"
+        ):
+            shutil.rmtree(self.extraction_dir)
+            logger.info(f"Removed {self.extraction_dir}")
 
         # Upload to Immich if configured
         self.upload_to_immich()
 
         # Print statistics
         self.print_stats()
+        self.mark("progress", 100)
+        self.mark(
+            "result",
+            {
+                **self.stats,
+                "processed": str(self.output_dir / "processed"),
+                "uploaded": self.uploaded,
+            },
+        )
 
     def print_stats(self) -> None:
         """Print processing statistics."""
@@ -505,11 +559,28 @@ def main():
     parser.add_argument(
         "--immich-server", "-s", help="Immich server URL (e.g., http://localhost:2283)"
     )
-    parser.add_argument("--api-key", "-k", help="Immich API key")
+    parser.add_argument(
+        "--api-key", "-k", help="Immich API key (default: IMMICH_API_KEY)"
+    )
     parser.add_argument(
         "--skip-upload",
         action="store_true",
         help="Skip upload to Immich (only process files)",
+    )
+    parser.add_argument(
+        "--progress",
+        action="store_true",
+        help="print ::stage, ::progress and ::result lines (a homelab job)",
+    )
+    parser.add_argument(
+        "--remove-extracted",
+        action="store_true",
+        help="delete the extracted copy once processed (the archives stay)",
+    )
+    parser.add_argument(
+        "--no-albums",
+        action="store_true",
+        help="upload without making an album per folder",
     )
     parser.add_argument(
         "--log-file",
@@ -526,12 +597,17 @@ def main():
     if args.skip_upload:
         args.immich_server = None
         args.api_key = None
+    else:
+        args.api_key = args.api_key or os.environ.get("IMMICH_API_KEY") or None
 
     processor = TakeoutProcessor(
         takeout_dir=args.takeout_dir,
         output_dir=args.output_dir,
         immich_server=args.immich_server,
         api_key=args.api_key,
+        progress=args.progress,
+        remove_extracted=args.remove_extracted,
+        albums=not args.no_albums,
     )
 
     try:

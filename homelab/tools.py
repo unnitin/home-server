@@ -92,6 +92,7 @@ PLANNED: dict[str, Callable[..., dict[str, Any]]] = {
     "photos_db_move": changes.photos_db_move,
     "updates_apply": changes.updates_apply,
     "updates_rollback": changes.updates_rollback,
+    "photos_import_takeout": changes.photos_import_takeout,
     "plan_execute": changes.plan_execute,
 }
 ALL = {**TOOLS, **WRITES, **ACTIONS, **PLANNED}
