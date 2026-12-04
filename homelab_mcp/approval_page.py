@@ -36,7 +36,10 @@ VIA = {"harness", "page"}
 
 HEADERS = [
     (b"cache-control", b"no-store"),
-    (b"referrer-policy", b"no-referrer"),  # the code is in the link
+    # The code is in the link: no other site gets the page's address. Not
+    # no-referrer: under it a browser posts the form with `Origin: null`, which
+    # HostGuard refuses ("Invalid Origin header" on a phone, 2026-12-03).
+    (b"referrer-policy", b"same-origin"),
     (b"x-content-type-options", b"nosniff"),
     (b"x-frame-options", b"DENY"),
     (
