@@ -21,7 +21,7 @@ from homelab.domains import actions, changes, context, curation, governance, hea
 from homelab.domains import logs
 from homelab.domains import media
 from homelab.domains import memory, network
-from homelab.domains import photos
+from homelab.domains import photos, review
 from homelab.domains import services
 from homelab.domains import storage, system, updates
 
@@ -51,6 +51,8 @@ TOOLS: dict[str, Callable[..., dict[str, Any]]] = {
     "photos_album_profile": curation.photos_album_profile,
     "photos_unsorted": curation.photos_unsorted,
     "media_items": curation.media_items,
+    "curation_rule_test": review.curation_rule_test,
+    "curation_changes": review.curation_changes,
     "audit_recent": governance.audit_recent,
     "job_status": governance.job_status,
     "job_logs": governance.job_logs,
@@ -77,6 +79,8 @@ ACTIONS: dict[str, Callable[..., dict[str, Any]]] = {
     "library_scan": actions.library_scan,
     "photos_run_job": actions.photos_run_job,
     "photos_backup_db": actions.photos_backup_db,
+    "photos_propose": review.photos_propose,
+    "curation_undo": review.curation_undo,
     "tailscale_serve_reconcile": actions.tailscale_serve_reconcile,
     "storage_ensure_layout": actions.storage_ensure_layout,
     "power_ensure": actions.power_ensure,
@@ -93,6 +97,7 @@ PLANNED: dict[str, Callable[..., dict[str, Any]]] = {
     "updates_apply": changes.updates_apply,
     "updates_rollback": changes.updates_rollback,
     "photos_import_takeout": changes.photos_import_takeout,
+    "review_apply": changes.review_apply,
     "plan_execute": changes.plan_execute,
 }
 ALL = {**TOOLS, **WRITES, **ACTIONS, **PLANNED}

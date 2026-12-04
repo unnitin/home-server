@@ -26,7 +26,9 @@ scopes:
   admin: { tiers: [T0, T1, T2] }
   curator:                                                      # docs/mcp-refactor/08
     tiers: [T0, T1, T2]
-    only: [photos_albums, photos_album_profile, photos_unsorted, media_items, memory_recall, job_status]
+    only: [photos_albums, photos_album_profile, photos_unsorted, media_items, memory_recall, job_status,
+           curation_rule_test, photos_propose, review_apply, curation_changes, curation_undo,
+           plan_status, plan_execute]
 
 toolsets:
   # For small models on small context windows (03): the dozen tools that
@@ -147,6 +149,8 @@ tools:
   runbook_get: T0
   photos_albums: T0
   photos_album_profile: T0
+  curation_rule_test: T0
+  curation_changes: T0
   photos_unsorted: T0
   media_items: T0
   audit_recent: T0
@@ -194,6 +198,8 @@ tools:
   media_retry_failed: { tier: T1, lock: media }
   library_scan: T1
   photos_run_job: T1
+  photos_propose: T1         # fills a private review album only
+  curation_undo: T1          # takes out exactly what curation added
   photos_backup_db: { tier: T1, lock: immich-db }
   tailscale_serve_reconcile: { tier: T1, lock: serve }
   storage_ensure_layout: { tier: T1, lock: storage }
@@ -211,5 +217,6 @@ tools:
   photos_db_move: { tier: T2, lock: immich }
   updates_apply: { tier: T2, lock: immich }       # Immich only, so far
   updates_rollback: { tier: T2, lock: immich }
+  review_apply: T2
   photos_import_takeout: { tier: T2, lock: immich }  # a job, hours: not beside an upgrade
   plan_execute: T2

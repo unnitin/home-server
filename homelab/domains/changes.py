@@ -514,6 +514,11 @@ def photos_import_takeout(
     )
 
 
+def review_apply(review_id: str) -> dict:
+    """Add what's left in a review album to its real album (T2)."""
+    return propose("review_apply", review_id=review_id)
+
+
 def updates_apply(target: str = "immich", version: Optional[str] = None) -> dict:
     """Upgrade Immich to a release, backed up first (T2)."""
     return propose("updates_apply", target=target, version=version)
@@ -1100,6 +1105,59 @@ def execute_photos_import_takeout(bound: dict[str, Any]) -> dict:
     )
 
 
+# --- review_apply (photo curation, 08) ----------------------------------------------
+
+
+def prepare_review_apply(review_id: str) -> Outcome:
+    from homelab.adapters.service_api import ApiError
+    from homelab.domains import review
+
+    tool = "review_apply"
+    m = config.load()
+    checks = actions.guard_checks(m, ["immich", m.photos.tier])
+    if actions._guards_fail(checks):
+        return actions._refused(
+            tool, "Immich must be up with its library mounted", checks=checks
+        )
+    try:
+        bound = review.review_plan(review_id)
+    except ApiError as err:
+        return actions._refused(tool, str(err)[:180])
+    if isinstance(bound, str):
+        return actions._refused(tool, bound, hints=("curation_changes()",))
+    name = bound["album_name"]
+    add, no = len(bound["add"]), len(bound["no"])
+    if not add and not no and not bound["review"]:
+        return R.make([], {"review_id": review_id}, summary="The review album is empty")
+    effects = []
+    if bound["album_shared"]:
+        effects.append(f"{name!r} is shared: everyone it's shared with sees them")
+    return Prepared(
+        bound=bound,
+        summary=f"Add {add} photos to {name!r} from its review",
+        steps=[
+            f"Add the {add} photos left in {review.REVIEW_PREFIX + name!r} to the "
+            f"album {name!r}",
+            f"Remember the {no} photos you removed from the review as not for "
+            f"{name!r}: they're never proposed for it again",
+            f"Take all {len(bound['review'])} photos out of "
+            f"{review.REVIEW_PREFIX + name!r}; they stay in your library",
+        ],
+        effects=effects,
+        rollback=[
+            "curation_undo(change_id=…) takes exactly the photos this added out of "
+            "the album again (the id is in the result and curation_changes)"
+        ],
+        checks=checks,
+    )
+
+
+def execute_review_apply(bound: dict[str, Any]) -> dict:
+    from homelab.domains import review
+
+    return review.apply(bound)
+
+
 CHANGES: dict[str, Change] = {
     "service_stop": Change(prepare_service_stop, execute_service_stop),
     "config_set": Change(prepare_config_set, execute_config_set),
@@ -1110,6 +1168,7 @@ CHANGES: dict[str, Change] = {
     "photos_import_takeout": Change(
         prepare_photos_import_takeout, execute_photos_import_takeout
     ),
+    "review_apply": Change(prepare_review_apply, execute_review_apply),
 }
 
 

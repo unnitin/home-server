@@ -71,10 +71,22 @@ All of them are read-only: they look, and change nothing.
 | `photos_albums` | `filter` (`all`, `owned`, `shared`) | Immich albums: photo count, date span, shared or not |
 | `photos_album_profile` | `album` (id or name) | What its photos share: people (% of photos), places, months, photo/video mix |
 | `photos_unsorted` | `since="30d"` | Photos in no album, grouped by people, places and months: the size of the sorting job |
+| `curation_rule_test` | `album`, `people`, `places`, `taken_from`, `taken_to`, `queries`, `top=200` | How a rule does against the album as it is: how many of its photos it finds, how many new ones it would add, 10 samples, and per search phrase where the album's photos stop ranking |
+| `curation_changes` | `limit=20` | What curation added to albums, each with the `change_id` `curation_undo` takes |
 | `media_items` | `library="movies"`, `filter` (`all`, `unmatched`, `mismatched`, `recent`, `unlabelled`), `limit=50` | Plex and Jellyfin joined by file: each movie's TMDB id on each server, labels, and matched, unmatched, mismatched or on one server only |
 | `health_check` | `component` (`all`, `storage`, `raid`, `docker`, `immich`, `plex`, `jellyfin`, `tailscale`, `launchd`, `power`, `network`, `prereqs`, `homebrew`), `verbose=false` | One component's diagnostics: the non-OK checks by default, every check with `verbose=true` |
 
 The curation reports (08) only read. Photo results carry ids, dates, city and country, and people's and album names, never GPS coordinates or images.
+
+Sorting photos into an album (08) goes through a review album you prune in Immich:
+
+| Tool | Tier | Params | What it does |
+|---|---|---|---|
+| `photos_propose` | T1, dry run first | `album`, the rule's fields, `source` (`unsorted`, `recent`, `all`) | Puts the photos the rule finds into the private album `Review: <album>`, skipping those already in the album, already proposed, or removed from an earlier review. At most 500 at a time |
+| `review_apply` | T2 | `review_id` | A plan: add what's left in the review album to the real album, remember what you removed as "no" (never proposed for that album again), empty the review album. A review changed after approval doesn't run |
+| `curation_undo` | T1, dry run first | `change_id` | Takes exactly the photos a change added out of that album again; the photos stay in the library |
+
+Nothing in curation deletes or trashes a photo, deletes an album or shares one, and a review album is never shared.
 
 The API keys these need live in the Keychain: `python3 -m homelab secrets list` shows which are set ([homelab/README.md](../homelab/README.md#api-secrets)). Without one, a tool says which command sets it.
 

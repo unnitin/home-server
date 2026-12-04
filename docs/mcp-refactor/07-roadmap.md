@@ -324,6 +324,13 @@ Depends on Phase 2 (adapters), Phase 3 (jobs, scopes) and Phase 5 (approvals). T
   - PNG and HEIC files are copied as they are (HEIC keeps its own EXIF), no longer counted as errors.
   - Every file's modification time is set to when it was taken, which Immich falls back on.
   - Photos already in Immich keep the dates they were imported with. Correcting those would be its own change, planned and approved.
+- Built: photo curation's review flow (`homelab/domains/review.py`).
+  - `curation_rule_test` (T0) says how a rule (people, places, dates, smart-search phrases) does against the album as it is: how many of its photos it finds, how many new ones it would add, samples, and per phrase where the album's photos stop ranking.
+  - `photos_propose` (T1) puts the candidates into the private album `Review: <album>`. It skips photos already in the album, already proposed, or removed from an earlier review.
+  - `review_apply` (T2) adds what you left there to the real album, remembers what you removed as "no", and empties the review album. A review changed after approval doesn't run.
+  - `curation_changes` and `curation_undo` take exactly what a change added back out.
+  - Curation only writes to Immich through three calls: create a private album, add to an album, take out of one. Reviews, feedback and changes are kept per Immich user (migration 0007).
+  - Not yet: saved rules (`curation_rule_save`, `config/curation.yaml`), the nightly engine, tags, archive, new-album suggestions, and a restricted key per Immich user. It runs on the one `immich_api_key` for now.
 
 **Acceptance:**
 - A proposal for an existing album, pruned in the Immich app and approved by push, lands in the album. The removed photos are never proposed again, and the whole change can be undone.

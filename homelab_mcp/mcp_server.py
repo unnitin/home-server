@@ -772,6 +772,42 @@ def build_server():
         return await run("photos_unsorted", since=since)
 
     @observe(
+        "curation_rule_test",
+        "Try a rule for one of your albums before using it: people (all in the "
+        "photo), places (any, city or country), taken_from/taken_to dates, smart-"
+        "search phrases with top results each. Returns how many of the album's "
+        "photos it finds, how many new ones it would add, 10 samples, and per "
+        "phrase where the album's photos stop ranking. Read-only.",
+    )
+    async def curation_rule_test(
+        album: str,
+        people: Optional[list[str]] = None,
+        places: Optional[list[str]] = None,
+        taken_from: Optional[str] = None,
+        taken_to: Optional[str] = None,
+        queries: Optional[list[str]] = None,
+        top: int = Field(200, ge=1, le=1000),
+    ) -> Envelope:
+        return await run(
+            "curation_rule_test",
+            album=album,
+            people=people,
+            places=places,
+            taken_from=taken_from,
+            taken_to=taken_to,
+            queries=queries,
+            top=top,
+        )
+
+    @observe(
+        "curation_changes",
+        "What photo curation has added to albums, newest first, each with the "
+        "change_id curation_undo takes. Read-only.",
+    )
+    async def curation_changes(limit: int = Field(20, ge=1, le=100)) -> Envelope:
+        return await run("curation_changes", limit=limit)
+
+    @observe(
         "media_items",
         "Movies in Plex and Jellyfin joined by file: title, year, TMDB id on "
         "each, labels, and matched/unmatched/mismatched. Read-only.",
@@ -938,6 +974,46 @@ def build_server():
         return await run("photos_run_job", job=job, mode=mode, dry_run=dry_run)
 
     @act(
+        "photos_propose",
+        "Put the photos a rule finds for an album (same rule fields as "
+        "curation_rule_test) into its private review album 'Review: <album>', "
+        "skipping photos already in it or removed from an earlier review. "
+        "source: unsorted (in no album), recent (added in 30 days) or all. The "
+        "person prunes it in Immich, then review_apply. Dry run says how many.",
+    )
+    async def photos_propose(
+        album: str,
+        people: Optional[list[str]] = None,
+        places: Optional[list[str]] = None,
+        taken_from: Optional[str] = None,
+        taken_to: Optional[str] = None,
+        queries: Optional[list[str]] = None,
+        top: int = Field(200, ge=1, le=1000),
+        source: Literal["unsorted", "recent", "all"] = "unsorted",
+        dry_run: bool = True,
+    ) -> Envelope:
+        return await run(
+            "photos_propose",
+            album=album,
+            people=people,
+            places=places,
+            taken_from=taken_from,
+            taken_to=taken_to,
+            queries=queries,
+            top=top,
+            source=source,
+            dry_run=dry_run,
+        )
+
+    @act(
+        "curation_undo",
+        "Take back one change from curation_changes: the photos it added come out "
+        "of that album again (they stay in the library). Dry run says how many.",
+    )
+    async def curation_undo(change_id: str, dry_run: bool = True) -> Envelope:
+        return await run("curation_undo", change_id=change_id, dry_run=dry_run)
+
+    @act(
         "photos_backup_db",
         "Back up Immich's database (pg_dumpall, checked before it's kept) into the "
         "backup folder, as a job; restore_test=true also restores it into a "
@@ -1064,6 +1140,15 @@ def build_server():
             upload=upload,
             album_mode=album_mode,
         )
+
+    @change(
+        "review_apply",
+        "Finish a review from photos_propose: add what the person left in the "
+        "review album to the real album, remember what they removed as not for "
+        "it, empty the review album. Returns approval_required; then plan_execute.",
+    )
+    async def review_apply(review_id: str) -> Envelope:
+        return await run("review_apply", review_id=review_id)
 
     @change(
         "plan_execute",

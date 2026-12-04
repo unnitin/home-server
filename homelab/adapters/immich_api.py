@@ -1,4 +1,7 @@
-"""Immich's API (v2): version, library statistics and background job queues.
+"""Immich's API (v2): version, library statistics and background job queues,
+and for curation (08) albums, people and search, plus the few writes curation
+makes: create a private review album, add photos to an album, take photos out
+of one. Nothing here deletes or trashes a photo, deletes an album or shares one.
 
 Statistics and jobs need an admin's API key (Account settings → API keys).
 Per-user statistics carry people's names, so only totals are returned.
@@ -169,3 +172,104 @@ def not_in_album(taken_after: str, limit: int = 1000, c: Optional[Client] = None
             break
         page = int(nxt)
     return found
+
+
+# --- curation: search and the writes review makes (08) ----------------------------
+
+SEARCH_PAGE = 250
+
+
+@dataclass(frozen=True)
+class Filters:
+    """What a rule narrows a search to. Place is a city or a country."""
+
+    person_ids: tuple[str, ...] = ()
+    place: str = ""
+    place_is_country: bool = False
+    taken_after: str = ""  # ISO date-time
+    taken_before: str = ""
+    not_in_album: bool = False
+    uploaded_after: str = ""  # ISO date-time: added to Immich since
+
+    def body(self) -> dict:
+        b: dict = {"withExif": True, "withPeople": True}
+        if self.person_ids:
+            b["personIds"] = list(self.person_ids)
+        if self.place:
+            b["country" if self.place_is_country else "city"] = self.place
+        if self.taken_after:
+            b["takenAfter"] = self.taken_after
+        if self.taken_before:
+            b["takenBefore"] = self.taken_before
+        if self.not_in_album:
+            b["isNotInAlbum"] = True
+        if self.uploaded_after:
+            b["createdAfter"] = self.uploaded_after
+        return b
+
+
+def people(c: Optional[Client] = None) -> dict[str, str]:
+    """Named people: lowercased name -> person id (unnamed faces left out)."""
+    data = (c or client()).get("/people?withHidden=false&size=1000")
+    rows = data.get("people") if isinstance(data, dict) else data
+    return {
+        p["name"].strip().lower(): p["id"]
+        for p in rows or []
+        if p.get("name") and p.get("id")
+    }
+
+
+def _pages(c: Client, path: str, body: dict, limit: int) -> list[Asset]:
+    found: list[Asset] = []
+    page = 1
+    while len(found) < limit:
+        req = {**body, "size": min(SEARCH_PAGE, limit - len(found)), "page": page}
+        assets = (c.post(path, req) or {}).get("assets") or {}
+        found += [_asset(x) for x in assets.get("items") or []]
+        nxt = assets.get("nextPage")
+        if not nxt:
+            break
+        page = int(nxt)
+    return found
+
+
+def search(filters: Filters, limit: int = 2000, c: Optional[Client] = None):
+    """Photos and videos matching the filters (metadata search), newest first."""
+    return _pages(c or client(), "/search/metadata", filters.body(), limit)
+
+
+def smart(
+    query: str, filters: Filters, limit: int = 200, c: Optional[Client] = None
+) -> list[Asset]:
+    """Immich's CLIP search for a phrase, best match first, within the filters."""
+    body = {**filters.body(), "query": query}
+    return _pages(c or client(), "/search/smart", body, limit)
+
+
+def create_album(name: str, c: Optional[Client] = None) -> str:
+    """A new album owned by the key's user, shared with no one. Returns its id."""
+    made = (c or client()).send(
+        "POST",
+        "/albums",
+        {"albumName": name, "description": "Made by homelab curation for review"},
+    )
+    return (made or {}).get("id", "")
+
+
+def add_to_album(
+    album_id: str, ids: list[str], c: Optional[Client] = None
+) -> list[str]:
+    """Add photos to an album. Returns the ids Immich added (it skips those
+    already there), so undo takes out exactly those."""
+    if not ids:
+        return []
+    answer = (c or client()).send("PUT", f"/albums/{album_id}/assets", {"ids": ids})
+    return [r.get("id", "") for r in answer or [] if r.get("success")]
+
+
+def remove_from_album(album_id: str, ids: list[str], c: Optional[Client] = None) -> int:
+    """Take photos out of an album (the photos themselves stay)."""
+    if not ids:
+        return 0
+    answer = (c or client()).send("DELETE", f"/albums/{album_id}/assets", {"ids": ids})
+    return sum(1 for r in answer or [] if r.get("success"))
