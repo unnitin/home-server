@@ -979,7 +979,7 @@ def propose(tool: str, **args: Any) -> dict:
     res = R.make(
         [c for c in prepared.checks if c["status"] != "ok"],
         {"plan": plan_view(p)},
-        summary=f"Needs approval: {prepared.summary.lower()} (plan {p['id']}, "
+        summary=f"Needs approval: {_lead_lower(prepared.summary)} (plan {p['id']}, "
         f"until {_clock(p['expires_at'])})",
         hints=[
             how,
@@ -990,6 +990,12 @@ def propose(tool: str, **args: Any) -> dict:
     )
     res["plan_id"] = p["id"]
     return res
+
+
+def _lead_lower(summary: str) -> str:
+    """A prepare's summary inside a sentence: only its first letter lowered, so
+    paths, versions and names keep their case ("Move … /Volumes/faststore …")."""
+    return summary[:1].lower() + summary[1:]
 
 
 def _may_run(tool: str) -> bool:
