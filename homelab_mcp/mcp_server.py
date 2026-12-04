@@ -37,7 +37,7 @@ from mcp_routing import (  # noqa: E402
 )
 from mcp_routing import health_check as run_health_check  # noqa: E402
 
-from approval_page import Approvals  # noqa: E402
+from approval_page import Approvals, log_config  # noqa: E402
 from prompts import PROMPTS  # noqa: E402
 
 from homelab import audit as homelab_audit  # noqa: E402
@@ -1218,4 +1218,5 @@ if __name__ == "__main__":
     except Exception as err:  # never keep the server from starting
         print("job reconcile failed: {}".format(err), file=sys.stderr, flush=True)
     print("io.homelab.mcp listening on {}:{}".format(HOST, PORT), flush=True)
-    uvicorn.run(build_app(), host=HOST, port=PORT)
+    # log_config: the access log without queries (an approval link holds its code)
+    uvicorn.run(build_app(), host=HOST, port=PORT, log_config=log_config())

@@ -282,6 +282,40 @@ def test_a_form_posted_with_a_null_origin_is_refused(web, texts):
     assert plans.get(res["plan_id"])["state"] == "pending"
 
 
+@pytest.fixture
+def access_log():
+    """uvicorn's loggers set up as the server sets them up (its access handler
+    writing to a buffer here), and put back after."""
+    import io
+    import logging.config
+
+    from mcp_http import server_module
+
+    names = ("uvicorn", "uvicorn.error", "uvicorn.access")
+    kept = {n: logging.getLogger(n).handlers[:] for n in names}
+    logging.config.dictConfig(server_module().log_config())
+    logger, buf = logging.getLogger("uvicorn.access"), io.StringIO()
+    (handler,) = [h for h in logger.handlers if h.filters]
+    handler.setStream(buf)
+    yield logger, buf
+    for n in names:
+        logging.getLogger(n).handlers[:] = kept[n]
+
+
+def test_the_access_log_never_has_a_code(access_log):
+    """uvicorn logs each request's address, and the page's address holds its
+    code: the server's log keeps the path and drops the query (2026-12-04)."""
+    logger, buf = access_log
+    line = '%s - "%s %s HTTP/%s" %d'
+    path = "/approve/p-20261204-165900-b37f"
+    logger.info(line, "127.0.0.1:5", "GET", path + "?c=123456", "1.1", 200)
+    logger.info(line, "127.0.0.1:5", "POST", path, "1.1", 303)
+    out = buf.getvalue()
+    assert f'"GET {path}?<hidden> HTTP/1.1" 200' in out
+    assert f'"POST {path} HTTP/1.1" 303' in out
+    assert "123456" not in out and "c=" not in out
+
+
 def test_everything_else_still_needs_a_token(web):
     assert web.post("/mcp", json={}).status_code == 401
     assert web.get("/approved").status_code == 401
