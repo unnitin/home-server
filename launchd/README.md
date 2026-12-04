@@ -54,6 +54,13 @@ Sundays at 05:00, `python3 -m agent run weekly_maintenance --profile local`: the
 
 ---
 
+### **io.homelab.curate.plist** - Photo rules
+Nightly at 03:30, `python3.11 -m homelab curate run` (`homelab/domains/photo_rules.py`): every photo rule saved with `curation_rule_save` runs on the photos added to Immich in the last 30 days, with no model involved. With `auto_apply` on (private albums only), matches go straight into the album, at most 200 a night, each night's additions undoable with `curation_undo`. Otherwise they collect in the album's private review album, which you prune in Immich and finish with `review_apply`. Without an Immich API key it does nothing.
+
+**Check**: `/tmp/homelab-curate.out`, and `curation_changes`
+
+---
+
 ### **io.homelab.updatecheck.plist** - Maintenance
 The daily update offer: `python3.11 -m homelab updates offer` (`homelab/update_offers.py`).
 

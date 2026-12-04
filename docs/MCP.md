@@ -85,6 +85,9 @@ Sorting photos into an album (08) goes through a review album you prune in Immic
 | `photos_propose` | T1, dry run first | `album`, the rule's fields, `source` (`unsorted`, `recent`, `all`) | Puts the photos the rule finds into the private album `Review: <album>`, skipping those already in the album, already proposed, or removed from an earlier review. At most 500 at a time |
 | `review_apply` | T2 | `review_id` | A plan: add what's left in the review album to the real album, remember what you removed as "no" (never proposed for that album again), empty the review album. A review changed after approval doesn't run |
 | `curation_undo` | T1, dry run first | `change_id` | Takes exactly the photos a change added out of that album again; the photos stay in the library |
+| `photos_album_add` | T1, dry run first; a plan for a shared album or more than 20 photos | `album`, `asset_ids` | Adds photos straight to an album, undoable |
+| `curation_rules` | T0 | — | The saved rule per album, and whether `auto_apply` is on |
+| `curation_rule_save` | T2 | `album`, the rule's fields, `auto_apply=false`, `remove=false` | Saves the album's rule for the nightly run (`io.homelab.curate`, 03:30, no model): with `auto_apply` (private albums only), matches go straight in, at most 200 a night, undoable; otherwise they collect in the review album. Every version is kept |
 
 Nothing in curation deletes or trashes a photo, deletes an album or shares one, and a review album is never shared.
 

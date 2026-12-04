@@ -193,6 +193,7 @@ Each plist logs to `/tmp/homelab-<job>.{out,err}` (the manifest's `storage.launc
 - Jobs are never loaded from a linked git worktree: they'd break when it's removed. Load them from the main checkout.
 - Scripts a job runs can't read the external volumes under LaunchD until access is granted (D27). Jobs that need to read them run Python 3.11 instead (`io.homelab.mcp`, `io.homelab.snapshot`, `io.homelab.updatecheck`), which can.
 - `io.homelab.snapshot` runs `python3 -m homelab snapshot` every 15 minutes: history, incidents and versions in the state database.
+- `io.homelab.curate` runs `python3 -m homelab curate run` nightly at 03:30: the saved photo rules, no model (`homelab/domains/photo_rules.py`); `auto_apply` only for private albums, capped and undoable.
 - `io.homelab.updatecheck` runs `python3 -m homelab updates offer` daily at 10:00: a newer Immich in its major version becomes a plan texted for approval, run only once a person approves it (`homelab/update_offers.py`). It never approves anything itself.
 - `io.homelab.plex` and `io.homelab.jellyfin` run their start script with `--foreground`: it stays while the app answers and exits after three failed checks in a row, so KeepAlive restarts the app only when it has stopped (D32).
 

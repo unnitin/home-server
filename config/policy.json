@@ -52,6 +52,9 @@
         "review_apply",
         "curation_changes",
         "curation_undo",
+        "curation_rules",
+        "curation_rule_save",
+        "photos_album_add",
         "plan_status",
         "plan_execute"
       ]
@@ -171,6 +174,7 @@
     "photos_album_profile": "T0",
     "curation_rule_test": "T0",
     "curation_changes": "T0",
+    "curation_rules": "T0",
     "photos_unsorted": "T0",
     "media_items": "T0",
     "audit_recent": "T0",
@@ -223,6 +227,7 @@
     "photos_run_job": "T1",
     "photos_propose": "T1",
     "curation_undo": "T1",
+    "photos_album_add": "T1",
     "photos_backup_db": {
       "tier": "T1",
       "lock": "immich-db"
@@ -269,6 +274,7 @@
       "lock": "immich"
     },
     "review_apply": "T2",
+    "curation_rule_save": "T2",
     "photos_import_takeout": {
       "tier": "T2",
       "lock": "immich"

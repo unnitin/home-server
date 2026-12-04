@@ -514,6 +514,32 @@ def photos_import_takeout(
     )
 
 
+def curation_rule_save(
+    album: str,
+    people: Optional[list[str]] = None,
+    places: Optional[list[str]] = None,
+    taken_from: Optional[str] = None,
+    taken_to: Optional[str] = None,
+    queries: Optional[list[str]] = None,
+    top: int = 200,
+    auto_apply: bool = False,
+    remove: bool = False,
+) -> dict:
+    """Save, change or remove an album's photo rule (T2)."""
+    return propose(
+        "curation_rule_save",
+        album=album,
+        people=people,
+        places=places,
+        taken_from=taken_from,
+        taken_to=taken_to,
+        queries=queries,
+        top=top,
+        auto_apply=auto_apply,
+        remove=remove,
+    )
+
+
 def review_apply(review_id: str) -> dict:
     """Add what's left in a review album to its real album (T2)."""
     return propose("review_apply", review_id=review_id)
@@ -1158,6 +1184,130 @@ def execute_review_apply(bound: dict[str, Any]) -> dict:
     return review.apply(bound)
 
 
+# --- curation_rule_save and photos_album_add (photo curation, 08) -------------------
+
+
+def _immich_guard(tool: str) -> Optional[dict]:
+    m = config.load()
+    checks = actions.guard_checks(m, ["immich", m.photos.tier])
+    if actions._guards_fail(checks):
+        return actions._refused(
+            tool, "Immich must be up with its library mounted", checks=checks
+        )
+    return None
+
+
+def prepare_curation_rule_save(
+    album: str,
+    people: Optional[list[str]] = None,
+    places: Optional[list[str]] = None,
+    taken_from: Optional[str] = None,
+    taken_to: Optional[str] = None,
+    queries: Optional[list[str]] = None,
+    top: int = 200,
+    auto_apply: bool = False,
+    remove: bool = False,
+) -> Outcome:
+    from homelab.adapters.service_api import ApiError
+    from homelab.domains import photo_rules, review
+
+    tool = "curation_rule_save"
+    rule = None
+    if not remove:
+        rule = review.make_rule(people, places, taken_from, taken_to, queries, top)
+        if isinstance(rule, str):
+            return R.error(rule)
+    refused = _immich_guard(tool)
+    if refused:
+        return refused
+    try:
+        bound = photo_rules.save_plan(album, rule, auto_apply, remove)
+    except ApiError as err:
+        return actions._refused(tool, str(err)[:180])
+    if isinstance(bound, str):
+        return actions._refused(tool, bound)
+    name = bound["album_name"]
+    if remove:
+        steps = [f"Remove the saved rule for {name!r}: the nightly run skips it"]
+    else:
+        steps = [
+            f"Save the rule for {name!r}: {review.Rule(**bound['rule']).describe()}"
+        ]
+        if bound["rule"]["queries"]:
+            steps.append(
+                "Search phrases: "
+                + "; ".join(bound["rule"]["queries"])
+                + f" (top {bound['rule']['top']} each)"
+            )
+        steps.append(
+            f"Each night, new photos that match go straight into {name!r}, at most "
+            f"{photo_rules.NIGHTLY_MAX} a night, each night's additions undoable"
+            if bound["auto_apply"]
+            else f"Each night, new photos that match collect in "
+            f"{review.REVIEW_PREFIX + name!r} for you to look at"
+        )
+    effects = []
+    if bound["replaces"]:
+        effects.append("It replaces the album's current rule (that version is kept)")
+    return Prepared(
+        bound=bound,
+        summary=(
+            f"Remove the photo rule for {name!r}"
+            if remove
+            else f"Save a photo rule for {name!r}"
+            + (" with auto_apply" if bound["auto_apply"] else "")
+        ),
+        steps=steps,
+        effects=effects,
+        rollback=["curation_rule_save again with the old rule, or remove=true"],
+    )
+
+
+def execute_curation_rule_save(bound: dict[str, Any]) -> dict:
+    from homelab.domains import photo_rules
+
+    return photo_rules.save(bound)
+
+
+def prepare_photos_album_add(album: str, asset_ids: list[str]) -> Outcome:
+    from homelab.adapters.service_api import ApiError
+    from homelab.domains import photo_rules
+
+    tool = "photos_album_add"
+    refused = _immich_guard(tool)
+    if refused:
+        return refused
+    try:
+        bound = photo_rules.add_plan(album, asset_ids)
+    except ApiError as err:
+        return actions._refused(tool, str(err)[:180])
+    if isinstance(bound, str):
+        return actions._refused(tool, bound)
+    if not bound["add"]:
+        return R.make([], {"added": 0}, summary="Those photos are in the album already")
+    name, n = bound["album_name"], len(bound["add"])
+    effects = []
+    if bound["album_shared"]:
+        effects.append(f"{name!r} is shared: everyone it's shared with sees them")
+    return Prepared(
+        bound=bound,
+        summary=f"Add {n} photos to {name!r}",
+        steps=[f"Add {n} photos to the album {name!r}"],
+        effects=effects,
+        rollback=["curation_undo(change_id=…) takes exactly these out again"],
+    )
+
+
+def execute_photos_album_add(bound: dict[str, Any]) -> dict:
+    from homelab.domains import photo_rules
+
+    return photo_rules.add(bound)
+
+
+# T1 tools that become a plan under conditions (the catalog's "escalates to
+# T2"): their plan is a Change too, though the tool itself is T1
+ESCALATIONS = {"photos_album_add"}
+
 CHANGES: dict[str, Change] = {
     "service_stop": Change(prepare_service_stop, execute_service_stop),
     "config_set": Change(prepare_config_set, execute_config_set),
@@ -1169,6 +1319,10 @@ CHANGES: dict[str, Change] = {
         prepare_photos_import_takeout, execute_photos_import_takeout
     ),
     "review_apply": Change(prepare_review_apply, execute_review_apply),
+    "curation_rule_save": Change(
+        prepare_curation_rule_save, execute_curation_rule_save
+    ),
+    "photos_album_add": Change(prepare_photos_album_add, execute_photos_album_add),
 }
 
 

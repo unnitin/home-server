@@ -207,6 +207,13 @@
       "ports": [],
       "depends_on": [],
       "optional": true
+    },
+    "curate": {
+      "kind": "job",
+      "launchd": "io.homelab.curate",
+      "ports": [],
+      "depends_on": [],
+      "optional": true
     }
   },
   "boot_order": [
@@ -223,7 +230,8 @@
     "snapshot",
     "mcp",
     "ollama",
-    "weekly"
+    "weekly",
+    "curate"
   ],
   "remote_access": {
     "tailscale_serve": [

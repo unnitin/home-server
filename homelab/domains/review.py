@@ -486,11 +486,11 @@ def apply(bound: dict[str, Any]) -> dict:
         summary = f"review_apply stopped: {err}"[:180]
         if added:
             summary += f" ({len(added)} added; curation_changes lists them)"
-            _record_change(bound, added)
+            record_change(bound, added)
         return R.make(
             [R.check("review_apply.failed", "fail", summary, "immich")], status="fail"
         )
-    change_id = _record_change(bound, added)
+    change_id = record_change(bound, added)
     conn = db.connect()
     now = db.now()
     conn.executemany(
@@ -520,7 +520,10 @@ def apply(bound: dict[str, Any]) -> dict:
     )
 
 
-def _record_change(bound: dict[str, Any], added: list[str]) -> str:
+def record_change(
+    bound: dict[str, Any], added: list[str], by: Optional[str] = None
+) -> str:
+    """A change set: the photos added to one album, for curation_undo."""
     change_id = _new_id("c")
     db.connect().execute(
         "INSERT INTO curation_changes (id, immich_user, kind, album_id, album_name, "
@@ -531,7 +534,7 @@ def _record_change(bound: dict[str, Any], added: list[str]) -> str:
             bound["album_id"],
             bound["album_name"],
             json.dumps(added),
-            audit.CALLER.get(),
+            by or audit.CALLER.get(),
             db.now(),
         ),
     )

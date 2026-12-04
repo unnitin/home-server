@@ -268,6 +268,14 @@ def cmd_updates_offer(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_curate_run(args: argparse.Namespace) -> int:
+    """The nightly photo rules (io.homelab.curate): no model, saved rules only."""
+    from homelab.domains import photo_rules
+
+    print(json.dumps(photo_rules.run_nightly()))
+    return 0
+
+
 def cmd_history(args: argparse.Namespace) -> int:
     from homelab import tools
 
@@ -634,6 +642,11 @@ def build_parser() -> argparse.ArgumentParser:
     rj.add_argument("plan_id")
     rj.add_argument("--note", help="recorded with the decision")
     rj.set_defaults(fn=cmd_plan_decide)
+    cu = top.add_parser("curate", help="photo curation's saved rules")
+    sub = cu.add_subparsers(dest="command", required=True)
+    sub.add_parser(
+        "run", help="run every saved photo rule on the photos added lately"
+    ).set_defaults(fn=cmd_curate_run)
     up = top.add_parser("updates", help="the daily update offer")
     sub = up.add_subparsers(dest="command", required=True)
     of = sub.add_parser(

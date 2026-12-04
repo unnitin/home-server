@@ -477,7 +477,8 @@ def test_every_t2_tool_is_planned_and_every_planned_tool_is_t2():
     pol = policy.load()
     t2 = {n for n, r in pol.rules().items() if r.tier == "T2"}
     assert t2 == set(tools.PLANNED)
-    assert set(changes.CHANGES) == t2 - {"plan_execute"}
+    assert set(changes.CHANGES) == (t2 - {"plan_execute"}) | changes.ESCALATIONS
+    assert all(pol.rules()[n].tier == "T1" for n in changes.ESCALATIONS)
 
 
 # --- over MCP ------------------------------------------------------------------

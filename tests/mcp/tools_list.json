@@ -274,6 +274,109 @@
     "read_only": true
   },
   {
+    "name": "curation_rule_save",
+    "input": {
+      "properties": {
+        "album": {
+          "title": "Album",
+          "type": "string"
+        },
+        "people": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "People"
+        },
+        "places": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Places"
+        },
+        "taken_from": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Taken From"
+        },
+        "taken_to": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Taken To"
+        },
+        "queries": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Queries"
+        },
+        "top": {
+          "default": 200,
+          "maximum": 1000,
+          "minimum": 1,
+          "title": "Top",
+          "type": "integer"
+        },
+        "auto_apply": {
+          "default": false,
+          "title": "Auto Apply",
+          "type": "boolean"
+        },
+        "remove": {
+          "default": false,
+          "title": "Remove",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "album"
+      ],
+      "title": "curation_rule_saveArguments",
+      "type": "object"
+    },
+    "read_only": false
+  },
+  {
     "name": "curation_rule_test",
     "input": {
       "properties": {
@@ -362,6 +465,15 @@
         "album"
       ],
       "title": "curation_rule_testArguments",
+      "type": "object"
+    },
+    "read_only": true
+  },
+  {
+    "name": "curation_rules",
+    "input": {
+      "properties": {},
+      "title": "curation_rulesArguments",
       "type": "object"
     },
     "read_only": true
@@ -744,7 +856,8 @@
             "snapshot",
             "mcp",
             "ollama",
-            "weekly"
+            "weekly",
+            "curate"
           ],
           "title": "Service",
           "type": "string"
@@ -792,7 +905,8 @@
             "io.homelab.snapshot",
             "io.homelab.mcp",
             "io.homelab.ollama",
-            "io.homelab.weekly"
+            "io.homelab.weekly",
+            "io.homelab.curate"
           ],
           "title": "Label",
           "type": "string"
@@ -1209,6 +1323,36 @@
       "type": "object"
     },
     "read_only": true
+  },
+  {
+    "name": "photos_album_add",
+    "input": {
+      "properties": {
+        "album": {
+          "title": "Album",
+          "type": "string"
+        },
+        "asset_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Asset Ids",
+          "type": "array"
+        },
+        "dry_run": {
+          "default": true,
+          "title": "Dry Run",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "album",
+        "asset_ids"
+      ],
+      "title": "photos_album_addArguments",
+      "type": "object"
+    },
+    "read_only": false
   },
   {
     "name": "photos_album_profile",
@@ -1644,7 +1788,8 @@
             "snapshot",
             "mcp",
             "ollama",
-            "weekly"
+            "weekly",
+            "curate"
           ],
           "title": "Service",
           "type": "string"
@@ -1708,7 +1853,8 @@
             "snapshot",
             "mcp",
             "ollama",
-            "weekly"
+            "weekly",
+            "curate"
           ],
           "title": "Service",
           "type": "string"
@@ -1746,7 +1892,8 @@
             "snapshot",
             "mcp",
             "ollama",
-            "weekly"
+            "weekly",
+            "curate"
           ],
           "title": "Service",
           "type": "string"
@@ -1786,7 +1933,8 @@
             "snapshot",
             "mcp",
             "ollama",
-            "weekly"
+            "weekly",
+            "curate"
           ],
           "title": "Service",
           "type": "string"
@@ -1821,7 +1969,8 @@
             "snapshot",
             "mcp",
             "ollama",
-            "weekly"
+            "weekly",
+            "curate"
           ],
           "title": "Service",
           "type": "string"
