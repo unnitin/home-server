@@ -1,10 +1,40 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-  <key>Label</key><string>io.homelab.updatecheck</string>
-  <key>StartCalendarInterval</key><dict><key>Hour</key><integer>3</integer><key>Minute</key><integer>0</integer></dict>
-  <key>ProgramArguments</key>
-  <array><string>/bin/sh</string><string>-c</string><string>__REPO__/scripts/automation/check_updates.sh --apply</string></array>
-  <key>StandardOutPath</key><string>/tmp/homelab-updatecheck.out</string>
-  <key>StandardErrorPath</key><string>/tmp/homelab-updatecheck.err</string>
-</dict></plist>
+<plist version="1.0">
+<dict>
+    <!-- Daily at 10:00, when someone is awake to approve: the update offer
+         (homelab/update_offers.py). A newer Immich in the running major
+         version becomes a plan, texted with its code; it runs only once a
+         person approves it, and the job then texts how it went. A new major
+         version only gets a notice. Nothing is ever approved here.
+         The Python the MCP job uses: it can read the external volumes under
+         LaunchD (D27), where the upgrade's backup goes, and control Messages.
+         AbandonProcessGroup: the upgrade job's supervisor is detached, and
+         must outlive this run if it ends first. -->
+    <key>Label</key>
+    <string>io.homelab.updatecheck</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/opt/homebrew/bin/python3.11</string>
+        <string>-m</string>
+        <string>homelab</string>
+        <string>updates</string>
+        <string>offer</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>__REPO__</string>
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Hour</key>
+        <integer>10</integer>
+        <key>Minute</key>
+        <integer>0</integer>
+    </dict>
+    <key>AbandonProcessGroup</key>
+    <true/>
+    <key>StandardOutPath</key>
+    <string>/tmp/homelab-updatecheck.out</string>
+    <key>StandardErrorPath</key>
+    <string>/tmp/homelab-updatecheck.err</string>
+</dict>
+</plist>
