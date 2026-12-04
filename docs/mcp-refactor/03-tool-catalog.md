@@ -106,7 +106,7 @@ Instead there's a read-only planner:
 
 ### Photos (Immich)
 
-**As built (2026-12-04):** `curation_rule_test`, `photos_propose`, `review_apply`, `curation_changes` and `curation_undo`. `photos_propose` runs inline rather than as a job: it's a few searches and album writes, capped at 500 photos. Rules aren't saved yet (`curation_rule_save`), so each call takes the rule's fields.
+**As built (2026-12-04):** `curation_rule_test`, `photos_propose`, `review_apply`, `curation_changes` and `curation_undo`. `photos_propose` runs inline rather than as a job: it's a few searches and album writes, capped at 500 photos. Saved rules, `photos_album_add` and the nightly engine followed the same day. `curation_rule_save` keeps rules in `state.db` (every version) rather than `config/curation.yaml`: the mini's runtime Python has no YAML parser, and each change is an approved plan anyway.
 
 
 | Tool | Tier | Params | Returns / effect | Backed by |

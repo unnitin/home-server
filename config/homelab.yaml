@@ -102,8 +102,12 @@ services:
     kind: job
     launchd: io.homelab.weekly             # Sundays: the harness's read-only report (agent/tasks.py)
     optional: true                       # a report: nothing depends on it
+  curate:
+    kind: job
+    launchd: io.homelab.curate             # nightly: the saved photo rules (homelab curate run)
+    optional: true                       # curation: nothing depends on it
 
-boot_order: [storage, powermgmt, colima, immich, plex, jellyfin, landing, media_watcher, tailscale, updatecheck, snapshot, mcp, ollama, weekly]
+boot_order: [storage, powermgmt, colima, immich, plex, jellyfin, landing, media_watcher, tailscale, updatecheck, snapshot, mcp, ollama, weekly, curate]
 
 remote_access:
   # The ONLY list of tailnet mappings (D17). Serve, never Funnel: reachable from

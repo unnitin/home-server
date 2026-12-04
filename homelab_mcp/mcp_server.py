@@ -808,6 +808,14 @@ def build_server():
         return await run("curation_changes", limit=limit)
 
     @observe(
+        "curation_rules",
+        "The saved photo rule for each album (people, places, dates, phrases) and "
+        "whether auto_apply puts matches straight in each night. Read-only.",
+    )
+    async def curation_rules() -> Envelope:
+        return await run("curation_rules")
+
+    @observe(
         "media_items",
         "Movies in Plex and Jellyfin joined by file: title, year, TMDB id on "
         "each, labels, and matched/unmatched/mismatched. Read-only.",
@@ -1006,6 +1014,19 @@ def build_server():
         )
 
     @act(
+        "photos_album_add",
+        "Add photos (asset_ids) to an album, undoable. A shared album or more "
+        "than 20 photos becomes a plan (approval_required) instead. Dry run says "
+        "how many.",
+    )
+    async def photos_album_add(
+        album: str, asset_ids: list[str], dry_run: bool = True
+    ) -> Envelope:
+        return await run(
+            "photos_album_add", album=album, asset_ids=asset_ids, dry_run=dry_run
+        )
+
+    @act(
         "curation_undo",
         "Take back one change from curation_changes: the photos it added come out "
         "of that album again (they stay in the library). Dry run says how many.",
@@ -1139,6 +1160,37 @@ def build_server():
             source_path=source_path,
             upload=upload,
             album_mode=album_mode,
+        )
+
+    @change(
+        "curation_rule_save",
+        "Save an album's photo rule (the fields curation_rule_test takes) for the "
+        "nightly run: auto_apply=true puts matches straight in (private albums "
+        "only, 200 a night), otherwise they collect in its review album. "
+        "remove=true removes it. Returns approval_required; then plan_execute.",
+    )
+    async def curation_rule_save(
+        album: str,
+        people: Optional[list[str]] = None,
+        places: Optional[list[str]] = None,
+        taken_from: Optional[str] = None,
+        taken_to: Optional[str] = None,
+        queries: Optional[list[str]] = None,
+        top: int = Field(200, ge=1, le=1000),
+        auto_apply: bool = False,
+        remove: bool = False,
+    ) -> Envelope:
+        return await run(
+            "curation_rule_save",
+            album=album,
+            people=people,
+            places=places,
+            taken_from=taken_from,
+            taken_to=taken_to,
+            queries=queries,
+            top=top,
+            auto_apply=auto_apply,
+            remove=remove,
         )
 
     @change(
