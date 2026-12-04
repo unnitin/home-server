@@ -317,6 +317,14 @@ Depends on Phase 2 (adapters), Phase 3 (jobs, scopes) and Phase 5 (approvals). T
 - **Rules:** the rules file and engine, plus the nightly `io.homelab.curate` LaunchD job.
 - **Evals:** the curation scenarios.
 
+**Progress** (2026-12-04):
+- Fixed D20 in the Takeout importer, for imports from now on:
+  - A date the camera wrote is kept, since it's the photo's own local time.
+  - A JPEG without one gets Google's time in UTC, marked `+00:00` (`OffsetTimeOriginal`), so the moment is right.
+  - PNG and HEIC files are copied as they are (HEIC keeps its own EXIF), no longer counted as errors.
+  - Every file's modification time is set to when it was taken, which Immich falls back on.
+  - Photos already in Immich keep the dates they were imported with. Correcting those would be its own change, planned and approved.
+
 **Acceptance:**
 - A proposal for an existing album, pruned in the Immich app and approved by push, lands in the album. The removed photos are never proposed again, and the whole change can be undone.
 - A new `Dune.2021.2160p…` file ends up matched to *Dune* (2021) on both servers with the same TMDB ID. At most one approval is needed, and only if the match was uncertain.
