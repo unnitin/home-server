@@ -320,6 +320,9 @@ def test_moving_the_database_off_the_folder_is_a_plan(box, mount):
     on(box, mount)
     res = tools.call("photos_db_move")
     assert res["status"] == "approval_required", res
+    assert res["summary"].startswith(
+        "Needs approval: move Immich's database from /Volumes/faststore/immich/"
+    ), res["summary"]
     plan = res["data"]["plan"]
     assert plan["summary"] == (
         "Move Immich's database from /Volumes/faststore/immich/database onto its "

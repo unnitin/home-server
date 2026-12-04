@@ -261,7 +261,7 @@ Each phase ships on its own, keeps every existing LaunchD job working, and ends 
 - Built: the Immich version pin. Your compose edit (`${IMMICH_VERSION:-release}`) is committed as it was, and `.env.example` pins `IMMICH_VERSION=v2.1.0`, the version running.
 - Built: `updates_apply` and `updates_rollback` (T2, Immich only so far), with `scripts/services/update_immich.sh`, `rollback_immich.sh` and `lib/immich.sh`.
   - The upgrade backs up first and stops if the backup fails. It changes only the `IMMICH_VERSION` line of `.env`, puts it back if the pull fails, and recreates the server and ML but never the database or Redis.
-  - The rollback needs a backup made at the old version. It backs up the database as it is now, then renames the database folder aside (never deleting it), restores the old dump and starts the old version. It puts everything back if any step fails.
+  - The rollback needs a backup made at the old version. It backs up the database as it is now, then restores the old dump and starts the old version, and puts everything back if any step fails. (It first renamed the database folder aside; since 2026-12-01 it restores into a new volume instead, below.)
   - Tested with 26 Python and 11 bats tests.
 - Built: `tests/e2e/immich/sandbox.sh`, the upgrade and rollback rehearsed on a copy of the database next to the live Immich (its own project, ports, folders and memory caps), with a watchdog on the live one. **What it found (2026-11-30):**
   - Immich v2.7.5 upgrades a copy of the v2.1.0 database and keeps all 58,343 assets.
@@ -277,7 +277,9 @@ Each phase ships on its own, keeps every existing LaunchD job working, and ends 
   - All 58,343 assets were kept at every step, with no permission errors on the volume.
   - The folder was left as it was, and the volume switched away from was kept.
   - A backup was taken before each step, and the live Immich was untouched.
-- Not done on the live Immich yet: the deploy (it creates the `immich-db-faststore` volume and changes nothing else), then the move, which you approve.
+- Rehearsed in the VM 2026-12-01 (run `homelab-rehearsal-20261201-224920`): every Phase 5 check passed, and the VM's and the mini's real data were unchanged. The run is marked FAIL for one check: Jellyfin's first start after the VM's reboot took over 60 s, so its start script exited 1 and KeepAlive started it again (it was running at the check). Nothing in this change touches Jellyfin, so it was deployed.
+- Deployed 2026-12-01 (`deploy-2026-12-01-p5c`, 7975abd): only io.homelab.mcp reloaded, now 75 tools. The deploy made the `immich-db-faststore` volume, today's database folder as a bind, and recreated no container. On the live mini, `photos_backup_db` answered its dry run and `updates_apply` refused while the database is on the folder. Immich kept running v2.1.0, and the real data was unchanged.
+- The move: a plan was made on 2026-12-02 and expired unapproved, so nothing changed. Next time it's made with you at the mini (or once approval by text is set up), it runs and is checked right after.
 - Next: the Takeout job, and the update job that only makes plans.
 
 **Acceptance:** an Immich upgrade end-to-end from a non-Claude model, with the approval arriving by text, a DB backup taken, and a rollback tested. A plan with changed args or past its expiry is rejected.
