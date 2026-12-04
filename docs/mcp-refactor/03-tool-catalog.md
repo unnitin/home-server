@@ -106,6 +106,9 @@ Instead there's a read-only planner:
 
 ### Photos (Immich)
 
+**As built (2026-12-04):** `curation_rule_test`, `photos_propose`, `review_apply`, `curation_changes` and `curation_undo`. `photos_propose` runs inline rather than as a job: it's a few searches and album writes, capped at 500 photos. Rules aren't saved yet (`curation_rule_save`), so each call takes the rule's fields.
+
+
 | Tool | Tier | Params | Returns / effect | Backed by |
 |---|---|---|---|---|
 | `photos_albums` | T0 | `filter: enum[all, owned, shared]` | Albums with photo count, date span, whether shared, saved rule, pending review | Immich albums API |

@@ -257,6 +257,138 @@
     "read_only": false
   },
   {
+    "name": "curation_changes",
+    "input": {
+      "properties": {
+        "limit": {
+          "default": 20,
+          "maximum": 100,
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        }
+      },
+      "title": "curation_changesArguments",
+      "type": "object"
+    },
+    "read_only": true
+  },
+  {
+    "name": "curation_rule_test",
+    "input": {
+      "properties": {
+        "album": {
+          "title": "Album",
+          "type": "string"
+        },
+        "people": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "People"
+        },
+        "places": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Places"
+        },
+        "taken_from": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Taken From"
+        },
+        "taken_to": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Taken To"
+        },
+        "queries": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Queries"
+        },
+        "top": {
+          "default": 200,
+          "maximum": 1000,
+          "minimum": 1,
+          "title": "Top",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "album"
+      ],
+      "title": "curation_rule_testArguments",
+      "type": "object"
+    },
+    "read_only": true
+  },
+  {
+    "name": "curation_undo",
+    "input": {
+      "properties": {
+        "change_id": {
+          "title": "Change Id",
+          "type": "string"
+        },
+        "dry_run": {
+          "default": true,
+          "title": "Dry Run",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "change_id"
+      ],
+      "title": "curation_undoArguments",
+      "type": "object"
+    },
+    "read_only": false
+  },
+  {
     "name": "docker_containers",
     "input": {
       "properties": {},
@@ -1181,6 +1313,114 @@
     "read_only": false
   },
   {
+    "name": "photos_propose",
+    "input": {
+      "properties": {
+        "album": {
+          "title": "Album",
+          "type": "string"
+        },
+        "people": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "People"
+        },
+        "places": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Places"
+        },
+        "taken_from": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Taken From"
+        },
+        "taken_to": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Taken To"
+        },
+        "queries": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Queries"
+        },
+        "top": {
+          "default": 200,
+          "maximum": 1000,
+          "minimum": 1,
+          "title": "Top",
+          "type": "integer"
+        },
+        "source": {
+          "default": "unsorted",
+          "enum": [
+            "unsorted",
+            "recent",
+            "all"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "dry_run": {
+          "default": true,
+          "title": "Dry Run",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "album"
+      ],
+      "title": "photos_proposeArguments",
+      "type": "object"
+    },
+    "read_only": false
+  },
+  {
     "name": "photos_run_job",
     "input": {
       "properties": {
@@ -1338,6 +1578,23 @@
     "input": {
       "properties": {},
       "title": "tool_fnArguments",
+      "type": "object"
+    },
+    "read_only": false
+  },
+  {
+    "name": "review_apply",
+    "input": {
+      "properties": {
+        "review_id": {
+          "title": "Review Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "review_id"
+      ],
+      "title": "review_applyArguments",
       "type": "object"
     },
     "read_only": false

@@ -46,7 +46,14 @@
         "photos_unsorted",
         "media_items",
         "memory_recall",
-        "job_status"
+        "job_status",
+        "curation_rule_test",
+        "photos_propose",
+        "review_apply",
+        "curation_changes",
+        "curation_undo",
+        "plan_status",
+        "plan_execute"
       ]
     }
   },
@@ -162,6 +169,8 @@
     "runbook_get": "T0",
     "photos_albums": "T0",
     "photos_album_profile": "T0",
+    "curation_rule_test": "T0",
+    "curation_changes": "T0",
     "photos_unsorted": "T0",
     "media_items": "T0",
     "audit_recent": "T0",
@@ -212,6 +221,8 @@
     },
     "library_scan": "T1",
     "photos_run_job": "T1",
+    "photos_propose": "T1",
+    "curation_undo": "T1",
     "photos_backup_db": {
       "tier": "T1",
       "lock": "immich-db"
@@ -257,6 +268,7 @@
       "tier": "T2",
       "lock": "immich"
     },
+    "review_apply": "T2",
     "photos_import_takeout": {
       "tier": "T2",
       "lock": "immich"
