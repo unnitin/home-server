@@ -192,7 +192,7 @@ def test_the_link_shows_the_plan_and_approves_it_without_a_token(web, texts):
     assert page.status_code == 200 and "Stop plex?" in page.text
     assert "name=decision value=approve" in page.text and "Unload" in page.text
     assert page.headers["cache-control"] == "no-store"
-    assert page.headers["referrer-policy"] == "no-referrer"
+    assert page.headers["referrer-policy"] == "same-origin"
     assert "frame-ancestors 'none'" in page.headers["content-security-policy"]
     assert plans.get(pid)["state"] == "pending"  # looking doesn't approve
     done = web.post(
@@ -267,6 +267,19 @@ def test_another_site_cant_post_the_form(web, texts):
         headers={"origin": "https://evil.example.com"},
     )
     assert out.status_code == 403 and plans.get(res["plan_id"])["state"] == "pending"
+
+
+def test_a_form_posted_with_a_null_origin_is_refused(web, texts):
+    """What a browser sends when the page's referrer policy is no-referrer: so
+    the page sends same-origin, and the guard stays as strict as it was."""
+    res = stop_plex()
+    out = web.post(
+        f"/approve/{res['plan_id']}",
+        data={"c": code_of(texts[0]["text"]), "decision": "approve"},
+        headers={"origin": "null"},
+    )
+    assert out.status_code == 403 and out.text == "Invalid Origin header"
+    assert plans.get(res["plan_id"])["state"] == "pending"
 
 
 def test_everything_else_still_needs_a_token(web):
