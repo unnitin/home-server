@@ -55,6 +55,7 @@
         "curation_rules",
         "curation_rule_save",
         "photos_album_add",
+        "photos_suggest_albums",
         "plan_status",
         "plan_execute"
       ]
@@ -228,6 +229,7 @@
     "photos_propose": "T1",
     "curation_undo": "T1",
     "photos_album_add": "T1",
+    "photos_suggest_albums": "T1",
     "photos_backup_db": {
       "tier": "T1",
       "lock": "immich-db"

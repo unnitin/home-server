@@ -1027,6 +1027,22 @@ def build_server():
         )
 
     @act(
+        "photos_suggest_albums",
+        "Group photos in no album, taken within `since`, into new albums to "
+        "consider: trips (days away from home) or events (one busy day). Each "
+        "becomes a private 'Review: New <place> <month>' album the person keeps "
+        "by renaming it in Immich. Dry run lists them.",
+    )
+    async def photos_suggest_albums(
+        since: str = "180d",
+        kind: Literal["trips", "events"] = "trips",
+        dry_run: bool = True,
+    ) -> Envelope:
+        return await run(
+            "photos_suggest_albums", since=since, kind=kind, dry_run=dry_run
+        )
+
+    @act(
         "curation_undo",
         "Take back one change from curation_changes: the photos it added come out "
         "of that album again (they stay in the library). Dry run says how many.",
