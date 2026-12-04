@@ -293,7 +293,10 @@ Each phase ships on its own, keeps every existing LaunchD job working, and ends 
   - The plan binds the archives by name and size, so a changed archive stops it. It estimates the space (twice what the zips hold) and refuses unless faststore has 1.3 times that free. It also refuses unsafe zip entries, a source off the mounted tiers or reached through a link, and a work folder that still holds a previous import.
   - The job (`scripts/takeout/import_takeout_job.sh`) is non-interactive and installs nothing. The importer runs from its own venv (`setup_takeout_env.sh`, once). It reports `::stage` and `::progress` lines, deletes the extracted copy once processed, and reads the Immich API key from the Keychain into its environment instead of a command line (the manual wrapper also stopped passing it there).
   - The importer now fails when an upload can't happen; it used to log and exit 0.
-- Next: Jellyfin's first start after a reboot (over 60 s, D32), and `system_overview` over 2 KB.
+- Fixed 2026-12-04, the rehearsals' two leftovers:
+  - Jellyfin's first start after a reboot took over 60 s, so its start script gave up and KeepAlive started it again. A native app's `start_timeout` is now in the manifest (Jellyfin 240 s; the default stays 60).
+  - `system_overview` came to 2,081 bytes in the VM. When the checks' messages are long it now shows fewer of them (at least 3, the worst first) to stay under 2 KB, with a hint that `verbose=true` lists the rest. The data is unchanged.
+- Next: Phase 6.
 
 **Acceptance:** an Immich upgrade end-to-end from a non-Claude model, with the approval arriving by text, a DB backup taken, and a rollback tested. A plan with changed args or past its expiry is rejected.
 

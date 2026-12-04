@@ -10,7 +10,8 @@
 # 3. A tailnet mapping on the app's port can stop it binding, so the mapping is
 #    taken down while the app starts, and every mapping in the manifest is put
 #    back afterwards (apply_tailscale_serve.sh), whether or not it started.
-# 4. Waits up to START_TIMEOUT seconds (default 60) for the health URL.
+# 4. Waits up to START_TIMEOUT seconds for the health URL: the environment's,
+#    else the app's start_timeout in the manifest, else 60.
 # Returns 0 when the app answers, 1 otherwise.
 #
 #   watch_native_app plex     # after start_native_app, under LaunchD (D32)
@@ -50,7 +51,8 @@ start_native_app() {
     expect=$(_svc "$svc" HEALTH_EXPECT)
     port=$(_svc "$svc" PORTS); port="${port%% *}"
     tier=$(_svc "$svc" DATA_TIER)
-    timeout="${START_TIMEOUT:-60}"
+    timeout="${START_TIMEOUT:-$(_svc "$svc" START_TIMEOUT)}"
+    timeout="${timeout:-60}"
     interval="${START_INTERVAL:-2}"
     ((interval >= 1)) || interval=1   # 0 would never reach the timeout
     if [[ -z "$app" || -z "$url" ]]; then

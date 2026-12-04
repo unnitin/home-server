@@ -14,6 +14,8 @@ from homelab import result as R
 from homelab.domains import network, services, storage, system
 
 MAX_CHECKS = 8
+MIN_CHECKS = 3  # fewer, when the checks' messages are long, to stay under LIMIT
+LIMIT = 2048  # bytes, unless verbose (Phase 1's acceptance)
 
 
 def overview(verbose: bool = False) -> dict:
@@ -83,11 +85,15 @@ def overview(verbose: bool = False) -> dict:
             f"{up} services up, {mounted} tiers mounted; "
             f"{n} open incident{'s' if n != 1 else ''} (incident_list)"
         )
-    return R.make(
-        checks,
-        data,
-        ok_summary=ok_summary,
-        hints=hints[:4],
-        verbose=verbose,
-        max_checks=MAX_CHECKS,
-    )
+    for most in range(MAX_CHECKS, MIN_CHECKS - 1, -1):
+        res = R.make(
+            checks,
+            data,
+            ok_summary=ok_summary,
+            hints=hints[:4],
+            verbose=verbose,
+            max_checks=most,
+        )
+        if verbose or R.size(res) < LIMIT:
+            break
+    return res

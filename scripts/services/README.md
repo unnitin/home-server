@@ -31,7 +31,7 @@ Application layer managing Jellyfin, Plex, Immich, web services, and data import
 #### **start_jellyfin_safe.sh**
 **Purpose**: Start Jellyfin if it isn't answering  
 **Usage**: Called by LaunchD `io.homelab.jellyfin`, or by hand  
-**Features**: Steps in `lib/native_app.sh`, values from the manifest (app, health URL, port, data tier). Leaves a running app alone; won't start the app unless its data tier is really mounted; takes the tailnet mapping on its port down while it starts and puts the manifest's mappings back either way; waits up to `START_TIMEOUT` seconds (default 60)
+**Features**: Steps in `lib/native_app.sh`, values from the manifest (app, health URL, port, data tier). Leaves a running app alone; won't start the app unless its data tier is really mounted; takes the tailnet mapping on its port down while it starts and puts the manifest's mappings back either way; waits up to the app's `start_timeout` in the manifest (default 60 s; Jellyfin 240, since its first start after a reboot takes longer), or `START_TIMEOUT` seconds
 
 #### **install_plex.sh**
 **Purpose**: Install Plex Media Server as native macOS application  
@@ -42,7 +42,7 @@ Application layer managing Jellyfin, Plex, Immich, web services, and data import
 #### **start_plex_safe.sh**
 **Purpose**: Start Plex if it isn't answering  
 **Usage**: Called by LaunchD `io.homelab.plex` with `--foreground`, or by hand (returns once Plex answers)  
-**Features**: Steps in `lib/native_app.sh`, values from the manifest (app, health URL, port, data tier). Leaves a running app alone; won't start the app unless its data tier is really mounted; takes the tailnet mapping on its port down while it starts and puts the manifest's mappings back either way; waits up to `START_TIMEOUT` seconds (default 60). With `--foreground` it then stays running while the app answers and exits after `WATCH_FAILS` failed checks in a row (default 3, every `WATCH_INTERVAL` = 60 s), so the LaunchD job no longer relaunches every two minutes (D32)
+**Features**: Steps in `lib/native_app.sh`, values from the manifest (app, health URL, port, data tier). Leaves a running app alone; won't start the app unless its data tier is really mounted; takes the tailnet mapping on its port down while it starts and puts the manifest's mappings back either way; waits up to the app's `start_timeout` in the manifest (default 60 s; Jellyfin 240, since its first start after a reboot takes longer), or `START_TIMEOUT` seconds. With `--foreground` it then stays running while the app answers and exits after `WATCH_FAILS` failed checks in a row (default 3, every `WATCH_INTERVAL` = 60 s), so the LaunchD job no longer relaunches every two minutes (D32)
 
 #### **restart_native_app.sh**
 **Purpose**: Restart a native app from the manifest (Plex, Jellyfin): quit it, then start it the way its LaunchD job does  

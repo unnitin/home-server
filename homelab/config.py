@@ -156,6 +156,14 @@ class Service(Strict):
     data_tier: Optional[str] = None  # the tier that holds the app's own data
     data_dir: Optional[str] = None  # that data's folder on the tier
     api: Optional[Api] = None
+    start_timeout: Optional[int] = None  # seconds a native app may take to answer
+
+    @field_validator("start_timeout")
+    @classmethod
+    def start_timeout_range(cls, value: Optional[int]) -> Optional[int]:
+        if value is not None and not 10 <= value <= 1800:
+            raise ValueError("start_timeout is 10 to 1800 seconds")
+        return value
 
     @field_validator("data_dir")
     @classmethod
@@ -462,6 +470,10 @@ def env_items(m: Manifest) -> list[tuple[str, str]]:
                 (env_key("svc", name, "data", "tier"), svc.data_tier),
                 (env_key("svc", name, "data", "dir"), data),
             ]
+        if svc.start_timeout is not None:
+            items.append(
+                (env_key("svc", name, "start", "timeout"), str(svc.start_timeout))
+            )
         for field in ("app", "compose_dir", "version_env", "listen"):
             value = getattr(svc, field)
             if value is not None:

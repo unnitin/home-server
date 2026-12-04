@@ -174,6 +174,12 @@ REFUSED = {
     "backups beside a tier, not on it": lambda d: d["storage"].update(
         backup_root="/Volumes/faststore-backups"
     ),
+    "a start timeout of a few seconds": lambda d: d["services"]["plex"].update(
+        start_timeout=2
+    ),
+    "a start timeout of hours": lambda d: d["services"]["plex"].update(
+        start_timeout=7200
+    ),
 }
 
 
