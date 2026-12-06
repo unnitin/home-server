@@ -5,8 +5,10 @@ set -euo pipefail
 # approves its plan. Non-interactive, and it installs nothing: the importer's
 # Python comes from setup_takeout_env.sh, ffmpeg and immich-go from Homebrew.
 # The Immich API key is read from the Keychain into the importer's environment,
-# never put on a command line. Progress goes out as ::stage, ::progress and
-# ::result lines for the job's status.
+# never onto the job's or the importer's command line. immich-go 0.27 takes it
+# only as -k, so it is in that process's arguments while it uploads (newer
+# immich-go reads IMMICH_GO_UPLOAD_API_KEY). Progress goes out as ::stage,
+# ::progress and ::result lines for the job's status.
 #
 # Usage: import_takeout_job.sh --source DIR --work DIR [--skip-upload] [--no-albums]
 

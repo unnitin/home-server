@@ -517,7 +517,9 @@ class TakeoutProcessor:
         if self.albums:
             cmd += ["--folder-as-album", "FOLDER"]
         cmd += ["--pause-immich-jobs=false", str(processed_dir)]
-        try:  # the command line is never logged: it holds the key
+        # immich-go 0.27 takes the key only as -k (newer versions read
+        # IMMICH_GO_UPLOAD_API_KEY), so this command line is never logged.
+        try:
             subprocess.run(cmd, check=True)
         except subprocess.CalledProcessError as e:
             self.stats["errors"] += 1
