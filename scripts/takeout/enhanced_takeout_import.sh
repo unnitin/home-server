@@ -315,7 +315,7 @@ run_processor() {
 
     if [[ "$SKIP_UPLOAD" != true ]]; then
         cmd_args+=("--immich-server" "$IMMICH_SERVER")
-        export IMMICH_API_KEY  # read from the environment: never on a command line
+        export IMMICH_API_KEY  # the importer reads it from the environment
     else
         cmd_args+=("--skip-upload")
     fi

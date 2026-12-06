@@ -177,6 +177,9 @@ def not_in_album(taken_after: str, limit: int = 1000, c: Optional[Client] = None
 # --- curation: search and the writes review makes (08) ----------------------------
 
 SEARCH_PAGE = 250
+# The first smart search after Immich's machine learning has sat idle loads
+# its model (it unloads after 5 minutes by default): seconds, not the usual 10.
+SMART_TIMEOUT = 60.0
 
 
 @dataclass(frozen=True)
@@ -219,12 +222,14 @@ def people(c: Optional[Client] = None) -> dict[str, str]:
     }
 
 
-def _pages(c: Client, path: str, body: dict, limit: int) -> list[Asset]:
+def _pages(
+    c: Client, path: str, body: dict, limit: int, timeout: Optional[float] = None
+) -> list[Asset]:
     found: list[Asset] = []
     page = 1
     while len(found) < limit:
         req = {**body, "size": min(SEARCH_PAGE, limit - len(found)), "page": page}
-        assets = (c.post(path, req) or {}).get("assets") or {}
+        assets = (c.post(path, req, timeout=timeout) or {}).get("assets") or {}
         found += [_asset(x) for x in assets.get("items") or []]
         nxt = assets.get("nextPage")
         if not nxt:
@@ -243,7 +248,7 @@ def smart(
 ) -> list[Asset]:
     """Immich's CLIP search for a phrase, best match first, within the filters."""
     body = {**filters.body(), "query": query}
-    return _pages(c or client(), "/search/smart", body, limit)
+    return _pages(c or client(), "/search/smart", body, limit, SMART_TIMEOUT)
 
 
 def create_album(name: str, c: Optional[Client] = None) -> str:

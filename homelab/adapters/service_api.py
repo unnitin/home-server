@@ -83,9 +83,20 @@ class Client:
         r = http.get(self.base + path, self._headers(public), timeout=self.timeout)
         return self._check(r)
 
-    def post(self, path: str, body: Any, public: bool = False) -> Any:
+    def post(
+        self,
+        path: str,
+        body: Any,
+        public: bool = False,
+        timeout: Optional[float] = None,
+    ) -> Any:
+        """`timeout` for a call that can be slow the first time (Immich's smart
+        search loads its model after a while idle); twice the client's otherwise."""
         r = http.post_json(
-            self.base + path, body, self._headers(public), timeout=self.timeout * 2
+            self.base + path,
+            body,
+            self._headers(public),
+            timeout=timeout or self.timeout * 2,
         )
         return self._check(r)
 

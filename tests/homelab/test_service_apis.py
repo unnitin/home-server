@@ -197,6 +197,32 @@ def test_the_auth_header_carries_the_secret_and_the_url_does_not(monkeypatch):
 # --- Immich ---------------------------------------------------------------------------
 
 
+def _capture_posts(monkeypatch) -> list:
+    timeouts = []
+
+    def fake_post(url, body, headers=None, timeout=10):
+        timeouts.append(timeout)
+        return hhttp.Response(url, 200, b'{"assets": {"items": [], "nextPage": null}}')
+
+    monkeypatch.setattr(hhttp, "post_json", fake_post)
+    return timeouts
+
+
+def test_smart_search_waits_for_immich_to_load_its_model(monkeypatch):
+    # The first smart search after Immich's machine learning sits idle loads the
+    # model: well past the usual timeout (it timed out at 10 s on the mini).
+    timeouts = _capture_posts(monkeypatch)
+    immich_api.smart("desert", immich_api.Filters())
+    assert timeouts == [immich_api.SMART_TIMEOUT]
+    assert immich_api.SMART_TIMEOUT >= 60
+
+
+def test_other_posts_keep_the_short_timeout(monkeypatch):
+    timeouts = _capture_posts(monkeypatch)
+    immich_api.search(immich_api.Filters())
+    assert timeouts == [10]
+
+
 def test_immich_version_stats_and_queues():
     assert immich_api.version() == "2.1.0"
     s = immich_api.statistics()
