@@ -27,7 +27,11 @@ def required_tiers(m: config.Manifest) -> set[str]:
     return needed
 
 
-def _set_for(tier: str, vol: Optional[diskutil.Volume], sets: list[diskutil.RaidSet]):
+def set_for(
+    tier: str, vol: Optional[diskutil.Volume], sets: list[diskutil.RaidSet]
+) -> Optional[diskutil.RaidSet]:
+    """The RAID set under a tier: the one its volume sits on, else the one
+    named after it."""
     if vol is not None:
         for s in sets:
             if s.device in vol.stores:
@@ -79,7 +83,7 @@ def tier_report(name: str, sv: dict[str, Any]) -> tuple[dict[str, Any], list[dic
     m: config.Manifest = sv["manifest"]
     tier = m.storage.tiers[name]
     vol = sv["volumes"][name]
-    rset = _set_for(name, vol, sv["sets"])
+    rset = set_for(name, vol, sv["sets"])
     required = name in required_tiers(m)
     checks: list[dict] = []
     view: dict[str, Any] = {
@@ -281,7 +285,7 @@ def plan_recovery(tier: str) -> dict:
         )
     view, tier_checks = tier_report(tier, sv)
     vol = sv["volumes"][tier]
-    rset = _set_for(tier, vol, sv["sets"])
+    rset = set_for(tier, vol, sv["sets"])
     diagnosis: list[str] = []
     steps: list[dict[str, str]] = [
         _step(

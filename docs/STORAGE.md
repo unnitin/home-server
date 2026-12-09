@@ -328,13 +328,31 @@ diskutil appleRAID list
 # Look for "Degraded" status or missing members
 ```
 
-**Replace failed disk**:
-```bash
-# Note: This is a simplified example
-# 1. Identify replacement disk
-# 2. Add to array (if supported)
-# 3. Or rebuild entire array with backup/restore
-```
+**Rebuild a mirror onto a disk** (a person does this, never a tool). This is how
+warmstore was rebuilt on 2026-12-08, after `DISK01` dropped out (D21, D33):
+
+1. **Copy the data off first.** The rebuild reads the one good disk end to end.
+   If that disk fails partway through, the copy is all there is. Check the
+   copy: the same file count and bytes, and a second `rsync` pass with nothing
+   left to send.
+2. **Stop what reads the tier** (for warmstore, Plex and Jellyfin), so the
+   rebuild is the only thing reading the disks:
+   `scripts/services/stop_native_app.sh plex`.
+3. **Check the disk you'll add.** Use `diskutil info diskN | grep -E "Media Name|Block Size"`:
+   it must be the disk you mean, and it must show the same block size as its
+   twin (512 bytes; D21 shows an enclosure presenting 4096). `diskutil
+   appleRAID list` should show the good member Online.
+4. **Add it:** `diskutil appleRAID repairMirror <set-UUID> diskN`, with the
+   whole disk. diskutil repartitions it as a new member. The set goes offline
+   and unmounts for about 20 seconds, then mounts again Degraded, with the new
+   member at `0% (Rebuilding)`. The manual says to remove the old, failed
+   member afterwards with `diskutil appleRAID remove <member-UUID> <set-UUID>`.
+   On 2026-12-08 diskutil dropped it by itself.
+5. **Leave it alone until both members are Online.** The rebuild copies the
+   whole disk, not just the space in use. Through warmstore's USB dock it ran
+   at about 1% every 21 minutes, roughly 36 hours for 2 TB. The MCP tools
+   refuse `library_scan` while it runs, and warn about starting Plex or
+   Jellyfin.
 
 ### Performance Issues
 

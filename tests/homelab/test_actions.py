@@ -13,7 +13,7 @@ import tarfile
 from pathlib import Path
 
 import pytest
-from fakes import REPO, Mini, acted  # noqa: E402,F401
+from fakes import REPO, Mini, Tier, acted  # noqa: E402,F401
 
 from homelab import jobs, tools
 from homelab import exec as hexec
@@ -234,6 +234,89 @@ def test_a_library_scan_asks_both_servers(box):
     box.http("POST", "http://localhost:8096/Library/Refresh", 204)
     res = actions.library_scan(dry_run=False)
     assert res["status"] == "ok" and res["data"]["started"] == ["plex", "jellyfin"]
+
+
+# --- the media tier's mirror rebuilding (D33) ----------------------------------------
+
+
+def rebuilding(box, members=(("disk6s2", "Rebuilding"), ("disk7s2", "Online"))):
+    """The media tier's mirror as diskutil shows it mid-rebuild (or degraded)."""
+    box.mini.tiers[box.m.media.tier] = Tier(
+        set_status="Degraded", members=list(members)
+    )
+    box.mini.install(box.tmp, pytest.MonkeyPatch())
+
+
+def check(res: dict, id: str):
+    return next((c for c in res["checks"] if c["id"] == id), None)
+
+
+def test_a_library_scan_is_refused_while_the_media_mirror_rebuilds(box):
+    """Plex and Jellyfin read every file at once: that slows the rebuild, and it
+    stalled warmstore's dock on 2026-12-06 (D33)."""
+    rebuilding(box)
+    for dry in (True, False):
+        res = actions.library_scan(dry_run=dry)
+        assert res["status"] == "fail" and res["data"]["refused"], res
+        assert check(res, f"guard.{box.m.media.tier}.rebuilding")["status"] == "fail"
+        assert "storage_status" in " ".join(res["hints"])
+
+
+def test_a_library_scan_on_a_degraded_mirror_goes_ahead_and_says_so(box):
+    rebuilding(box, (("disk6s2", "Failed"), ("disk7s2", "Online")))
+    res = actions.library_scan()
+    assert res["status"] == "warn" and res["data"]["dry_run"] is True, res
+    found = check(res, f"guard.{box.m.media.tier}.degraded")
+    assert found["status"] == "warn" and "disk6s2 Failed" in found["message"]
+
+
+def test_a_whole_mirror_adds_no_mirror_check(box):
+    res = actions.library_scan()
+    assert res["status"] == "ok"
+    assert not [
+        c for c in res["checks"] if c["id"].endswith((".rebuilding", ".degraded"))
+    ]
+
+
+def test_a_media_app_restarts_during_a_rebuild_with_a_warning(box):
+    """Refusing would leave no way to bring Plex back for a day or more."""
+    rebuilding(box)
+    tier = box.m.media.tier
+    dry = actions.service_restart("plex")
+    assert dry["status"] == "warn" and dry["data"]["dry_run"] is True, dry
+    assert check(dry, f"guard.{tier}.rebuilding")["status"] == "warn"
+    res = actions.service_restart("plex", dry_run=False)
+    assert res["status"] == "pending" and len(box.submitted) == 1
+    assert check(res, f"guard.{tier}.rebuilding")["status"] == "warn"
+
+
+def test_loading_a_stopped_media_app_during_a_rebuild_warns(box, monkeypatch):
+    """service_stop unloads the job; service_start loads it again, synchronously."""
+    agents = box.tmp / "LaunchAgents"
+    agents.mkdir()
+    plist = agents / "io.homelab.jellyfin.plist"
+    plist.write_text("<plist/>")
+    monkeypatch.setenv("LAUNCHD_PLIST_DIR", str(agents))
+    box.mini.jobs["io.homelab.jellyfin"]["loaded"] = False
+    box.mini.http_down = {"jellyfin"}
+    rebuilding(box)
+    box.mini.cmd(["launchctl", "bootstrap", "gui/501", str(plist)])
+    res = actions.service_start("jellyfin", dry_run=False)
+    assert res["status"] == "warn" and "Loaded io.homelab.jellyfin" in res["summary"]
+    assert check(res, f"guard.{box.m.media.tier}.rebuilding")["status"] == "warn"
+
+
+def test_media_processing_during_a_rebuild_warns(box):
+    rebuilding(box)
+    res = actions.media_process()
+    assert res["status"] == "warn" and res["data"]["dry_run"] is True, res
+    assert check(res, f"guard.{box.m.media.tier}.rebuilding")["status"] == "warn"
+
+
+def test_a_service_off_the_media_tier_gets_no_mirror_check(box):
+    rebuilding(box)
+    res = actions.service_restart("immich")
+    assert check(res, f"guard.{box.m.media.tier}.rebuilding") is None
 
 
 def test_an_immich_job_starts_with_force_only_for_all(box):

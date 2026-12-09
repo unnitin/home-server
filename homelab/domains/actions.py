@@ -29,7 +29,7 @@ from homelab.adapters import plex_api
 from homelab.adapters import http as hhttp
 from homelab.adapters import system, tailscale
 from homelab.adapters.service_api import ApiError
-from homelab.domains import governance, media, services
+from homelab.domains import governance, media, services, storage
 from homelab.sudoers import rules as sudo_rules
 
 REPO = config.REPO
@@ -124,11 +124,51 @@ def service_up(m: config.Manifest, name: str) -> bool:
     return False
 
 
+def mirror_checks(m: config.Manifest, tier: str, strict: bool = True) -> list[dict]:
+    """Nothing while the tier's mirror is whole. While it rebuilds, a check that
+    fails when `strict` (a warning otherwise): heavy reads slow the rebuild, and
+    warmstore's USB dock stalls under parallel reads (D33). A degraded mirror,
+    one disk carrying the set, is a warning."""
+    vol = diskutil.volume(m.storage.tiers[tier].mount)
+    rset = storage.set_for(tier, vol, diskutil.raid_sets())
+    if rset is None or rset.healthy:
+        return []
+    rebuilding = [x for x in rset.members if x.status == "Rebuilding"]
+    if rebuilding:
+        progress = rebuilding[0].progress
+        return [
+            R.check(
+                f"guard.{tier}.rebuilding",
+                "fail" if strict else "warn",
+                f"{tier}'s mirror is rebuilding{f' ({progress})' if progress else ''}"
+                ": heavy reads slow it and can stall its enclosure; wait until "
+                "storage_status shows it Online",
+                tier,
+            )
+        ]
+    bad = [f"{x.device} {x.status}" for x in rset.members if x.status != "Online"]
+    return [
+        R.check(
+            f"guard.{tier}.degraded",
+            "warn",
+            f"{tier}'s mirror is {rset.status} ({', '.join(bad) or 'no members'}): "
+            "one disk carries it",
+            tier,
+        )
+    ]
+
+
 def guard_checks(
-    m: config.Manifest, needs: list[str], soft: tuple | list = ()
+    m: config.Manifest,
+    needs: list[str],
+    soft: tuple | list = (),
+    heavy: tuple | list = (),
+    strict: bool = True,
 ) -> list[dict]:
     """One check per dependency: a tier must be mounted, a service up. A `soft`
-    tier missing is a warning: the action goes ahead without it."""
+    tier missing is a warning: the action goes ahead without it. A `heavy` tier
+    is one the action reads a lot of: its mirror must not be rebuilding
+    (`mirror_checks`; with `strict` False, only a warning)."""
     checks = []
     for need in dict.fromkeys(soft):
         if need in m.storage.tiers and not _mounted(m, need):
@@ -153,6 +193,9 @@ def guard_checks(
             checks.append(
                 R.check(f"guard.{need}.up", "ok" if up else "fail", text, need)
             )
+    for tier in dict.fromkeys(heavy):
+        if tier in m.storage.tiers and _mounted(m, tier):
+            checks.extend(mirror_checks(m, tier, strict))
     return checks
 
 
@@ -177,6 +220,14 @@ def _needs(m: config.Manifest, name: str) -> tuple[list[str], list[str]]:
         soft = [d for d in deps if d in m.storage.tiers and d != svc.data_tier]
         return hard, soft
     return deps + ([svc.data_tier] if svc.data_tier else []), []
+
+
+def _service_guards(m: config.Manifest, name: str) -> list[dict]:
+    """`_needs` as checks, plus a warning while the media tier's mirror rebuilds
+    for an app that reads it: Plex and Jellyfin scan and probe files on start."""
+    hard, soft = _needs(m, name)
+    reads = [t for t in m.services[name].depends_on if t == m.media.tier]
+    return guard_checks(m, hard, soft, heavy=reads, strict=False)
 
 
 def _not_here(m: config.Manifest, tool: str, name: str) -> Optional[dict]:
@@ -245,10 +296,17 @@ def _load_argv(label: str) -> Optional[list[str]]:
     return ["launchctl", "bootstrap", launchd.domain(), str(plist)]
 
 
-def _run_sync(tool: str, argv: list[str], done: str, timeout: float = 30) -> dict:
+def _run_sync(
+    tool: str,
+    argv: list[str],
+    done: str,
+    timeout: float = 30,
+    checks: Optional[list] = None,
+) -> dict:
     r = hexec.run(argv, timeout=timeout)
     if r.ok:
-        return R.make([], {"ran": " ".join(argv)}, summary=done)
+        warnings = [c for c in checks or [] if c["status"] != "ok"]
+        return R.make(warnings, {"ran": " ".join(argv)}, summary=done)
     detail = (r.stderr or r.stdout).strip()[:160] or f"exit {r.rc}"
     return R.make(
         [R.check(f"{tool}.failed", "fail", f"{' '.join(argv[:3])}…: {detail}", tool)],
@@ -268,7 +326,7 @@ def service_restart(service: str, dry_run: bool = True) -> dict:
     refused = _not_here(m, "service_restart", service)
     if refused:
         return refused
-    checks = guard_checks(m, *_needs(m, service))
+    checks = _service_guards(m, service)
     if _guards_fail(checks):
         return _refused(
             "service_restart", f"{service} needs what isn't there", checks=checks
@@ -338,7 +396,7 @@ def service_start(service: str, dry_run: bool = True) -> dict:
             {"already_up": True},
             summary=f"{service} is already up: " "nothing to do",
         )
-    checks = guard_checks(m, *_needs(m, service))
+    checks = _service_guards(m, service)
     if _guards_fail(checks):
         return _refused(
             "service_start", f"{service} needs what isn't there", checks=checks
@@ -357,7 +415,10 @@ def service_start(service: str, dry_run: bool = True) -> dict:
                 "service_start", f"Would start {service}", steps, checks=checks
             )
         return _run_sync(
-            "service_start", load, f"Loaded {svc.launchd}: it starts {what}"
+            "service_start",
+            load,
+            f"Loaded {svc.launchd}: it starts {what}",
+            checks=checks,
         )
 
     if svc.kind == "native_app":
@@ -445,7 +506,7 @@ def media_process(library: str = "all", dry_run: bool = True) -> dict:
     m = config.load()
     if library != "all" and library not in m.media.libraries:
         return R.error(f"unknown library {library!r}")
-    checks = guard_checks(m, [m.media.tier])
+    checks = guard_checks(m, [m.media.tier], heavy=[m.media.tier], strict=False)
     if _guards_fail(checks):
         return _refused(
             "media_process",
@@ -504,7 +565,7 @@ def media_retry_failed(
         )
     if date is not None and not DAY.match(date):
         return R.error("date is the failed folder's name, YYYYMMDD")
-    checks = guard_checks(m, [m.media.tier])
+    checks = guard_checks(m, [m.media.tier], heavy=[m.media.tier], strict=False)
     if _guards_fail(checks):
         return _refused(
             "media_retry_failed", f"{m.media.tier} holds staging", checks=checks
@@ -587,7 +648,16 @@ def library_scan(server: str = "both", dry_run: bool = True) -> dict:
     m = config.load()
     servers = ["plex", "jellyfin"] if server == "both" else [server]
     needs = [m.media.tier, *servers]
-    checks = guard_checks(m, needs)
+    checks = guard_checks(m, needs, heavy=[m.media.tier])
+    if any(c["id"].endswith(".rebuilding") and c["status"] == "fail" for c in checks):
+        # Every file read at once: it slows the rebuild, and stalled warmstore's
+        # dock (D33).
+        return _refused(
+            "library_scan",
+            f"{m.media.tier}'s mirror is rebuilding: scan once it's Online",
+            checks=checks,
+            hints=("storage_status shows the rebuild's progress",),
+        )
     if _guards_fail(checks):
         # A scan with the media tier missing would show Plex and Jellyfin empty
         # folders, and they may drop the items they can't find.
