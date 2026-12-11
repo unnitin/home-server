@@ -1,9 +1,10 @@
 """One snapshot: what the system looks like now, written to the state database.
 
 Run every 15 minutes by io.homelab.snapshot (`python3 -m homelab snapshot`).
-It records metrics for history_query, opens and resolves incidents, notes
-version changes, prunes old rows, and once a day copies the database to the
-archive tier when it's mounted. Memory is written by the system, so it doesn't
+It records metrics for history_query, opens and resolves incidents (and texts
+you when a storage tier's starts or ends: homelab/alerts.py), notes version
+changes, prunes old rows, and once a day copies the database to the archive
+tier when it's mounted. Memory is written by the system, so it doesn't
 depend on any model remembering to (04).
 """
 
@@ -257,6 +258,12 @@ def take(
     except Exception:
         conn.execute("ROLLBACK")
         raise
+    try:  # a text when a storage tier starts or stops failing (homelab/alerts.py)
+        from homelab import alerts
+
+        texted = alerts.after_snapshot(conn, changes, ts, config.load().storage.tiers)
+    except Exception as err:  # never fails the snapshot
+        texted = {"texted": 0, "why": f"{type(err).__name__}: {err}"[:200]}
     pruned = prune(conn)
     try:  # finished jobs and their logs, after 30 days
         from homelab import jobs
@@ -273,6 +280,7 @@ def take(
         "overall": overall,
         "metrics": len(found),
         "incidents": changes,
+        "texted": texted,
         "versions_changed": changed,
         "pruned": pruned,
         "backup": copied,

@@ -353,6 +353,7 @@ Depends on Phase 2 (adapters), Phase 3 (jobs, scopes) and Phase 5 (approvals). T
 ## Phase 7 — Proactive operations (optional)
 
 - Incident-triggered read-only triage runs. Findings attach to the incident and go out as a push.
+  - **Built early (2026-12-10):** the push, for storage. After each snapshot, `homelab/alerts.py` texts when a storage tier's incident opens (not mounted, a mirror member Failed, SMART failing, past its critical use) and when it ends, over the approval texts' iMessage channel. One text per snapshot, one per incident per hour, none for services (stopping Plex on purpose opens an incident too). Prompted by warmstore going offline at midnight on 2026-12-09 unnoticed until the next deploy (D33). No triage run yet.
 - Capacity forecasting from metrics ("warmstore full in ~41 days").
 - SMART trend alerts using inventory baselines.
 - A monthly report artifact.

@@ -21,7 +21,8 @@ No tool reads or changes either. A failed text never fails the plan: it can
 still be approved on the mini (`homelab plan approve`).
 
 `note(body)` texts something that isn't a plan, written by the server's own code
-(the daily update offer: a new major version, how an approved upgrade went).
+(the daily update offer: a new major version, how an approved upgrade went;
+homelab/alerts.py: a storage tier starting or stopping failing).
 It never carries a code, and no tool calls it.
 """
 
