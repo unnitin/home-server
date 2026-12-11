@@ -329,7 +329,9 @@ diskutil appleRAID list
 ```
 
 **Rebuild a mirror onto a disk** (a person does this, never a tool). This is how
-warmstore was rebuilt on 2026-12-08, after `DISK01` dropped out (D21, D33):
+warmstore's rebuild was started on 2026-12-08, after `DISK01` dropped out (D21,
+D33). Give each disk its own enclosure first: in a shared dual-bay dock the
+rebuild took the whole set offline at 34% (below).
 
 1. **Copy the data off first.** The rebuild reads the one good disk end to end.
    If that disk fails partway through, the copy is all there is. Check the
@@ -353,6 +355,15 @@ warmstore was rebuilt on 2026-12-08, after `DISK01` dropped out (D21, D33):
    at about 1% every 21 minutes, roughly 36 hours for 2 TB. The MCP tools
    refuse `library_scan` while it runs, and warn about starting Plex or
    Jellyfin.
+
+**If the enclosure drops mid-rebuild.** On 2026-12-09, 12 h 47 min into
+warmstore's rebuild, a write to the new member timed out and the dock's bridge
+went off the bus ("hardware connection lost" in `log show`). The set ended and
+both disks disappeared. The disk being rebuilt holds nothing usable; the good
+disk was only read. Expect the rebuild to start again from 0% when both disks
+come back. Don't reconnect them together in the same enclosure: bring the good
+disk back alone, check the set mounts Degraded with it Online, and rebuild once
+the disks have an enclosure each.
 
 ### Performance Issues
 
