@@ -132,7 +132,7 @@ CREATE TABLE match_candidates (item TEXT, tmdb_id TEXT, returned_ts TEXT);  -- w
 ### How memory gets written (without depending on the model)
 
 Weak models forget to write things down, so most memory is written **by the system**, not the LLM:
-1. **Snapshot job** (`io.homelab.snapshot`, every 15 min). It runs `system_overview` and writes `snapshots` and `metrics`. It opens or closes incidents on status transitions, with hysteresis so flapping doesn't create noise, and records version changes in `versions`.
+1. **Snapshot job** (`io.homelab.snapshot`, every 15 min). It runs `system_overview` and writes `snapshots` and `metrics`. It opens or closes incidents on status transitions, with hysteresis so flapping doesn't create noise, and records version changes in `versions`. A storage tier's incident is also texted when it opens and when it closes (`homelab/alerts.py`), since warmstore went offline at midnight on 2026-12-09 and nobody knew until the next deploy (D33).
 2. **Audit hook.** Every T1/T2 call appends an `incident_events` row of kind `action` if an incident is open for that component.
 3. **Job completion** records the result, plus the failure reason, and links it to the incident.
 4. **The LLM** writes `notes` (preferences, decisions) and incident resolutions. The harness prompts for a resolution summary when an incident closes during a session.

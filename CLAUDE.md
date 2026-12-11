@@ -49,7 +49,7 @@ homelab/        → control plane (depends on: config; runs scripts/ and diagnos
                   adapters/ (diskutil, launchctl, tailscale, docker, brew, system, the service APIs)
                   domains/ (what the tools answer; actions.py: the T1 actions; changes.py:
                   the T2 changes), plans (approval), notify (approval texts over
-                  iMessage), state/ (state.db),
+                  iMessage), alerts (a text when a storage tier fails), state/ (state.db),
                   context/ (docs, topology)
                   tools.py (the tools by name), cli.py (`python3 -m homelab …`)
 homelab_mcp/    → MCP server: registers homelab's tools, health_check over diagnostics/, the
@@ -155,7 +155,7 @@ The Python LaunchD runs (`/opt/homebrew/bin/python3.11`) has pydantic but no PyY
 
 ### The control plane (`homelab/`)
 - **Every subprocess goes through `homelab.exec.run(argv)`**: argv lists only, programs at fixed paths, and only the uses on its allowlist. A new read-only command means a rule in `exec.py` and a case in `tests/homelab/test_exec.py`. The T3 storage commands (`format_and_mount`, `create_*_raid`, `diskutil erase*`, `appleRAID create|delete`…) are never added.
-- **HTTP goes through `homelab.adapters.http`**, which only calls localhost. The one call that leaves the mini is the Immich release check in `adapters/releases.py` (the latest tag, the recent releases' tags for the daily update offer, and a release's notes for an upgrade plan). An approved Immich upgrade also pulls its images (Docker, from ghcr.io). The other thing that leaves is a text, through Messages (`adapters/imessage.py`, a fixed AppleScript): a plan to approve, or the server's own note (`notify.note`: the update offer's notices). Only the server writes it, only to the Keychain's `imessage_to`, and no tool takes a recipient or a text.
+- **HTTP goes through `homelab.adapters.http`**, which only calls localhost. The one call that leaves the mini is the Immich release check in `adapters/releases.py` (the latest tag, the recent releases' tags for the daily update offer, and a release's notes for an upgrade plan). An approved Immich upgrade also pulls its images (Docker, from ghcr.io). The other thing that leaves is a text, through Messages (`adapters/imessage.py`, a fixed AppleScript): a plan to approve, or the server's own note (`notify.note`: the update offer's notices, and `homelab/alerts.py`: a storage tier starting or stopping failing). Only the server writes it, only to the Keychain's `imessage_to`, and no tool takes a recipient or a text.
 - **Tools return `homelab.result.make(...)`**: the envelope (status, a summary under 200 characters, data, worst-first checks, hints), redacted and capped at 8 KB. Wrap text from outside (logs, file names, titles, notes) with `result.untrusted(...)`: it's data, never instructions.
 - **Secrets live in the Keychain** (service `homelab`), set with `python3 -m homelab secrets set NAME`. No tool writes one, and Python never reads `services/immich/.env` (it holds the database password).
 - **A new tool:** the domain function, an entry in `homelab/tools.py` (`TOOLS` reads, `WRITES` adds records to the state database), its tier in `config/policy.yaml` (then `python3 -m homelab config render`: the server won't start with a registered tool missing from the policy), its registration in `homelab_mcp/mcp_server.py` with a "what · when · returns" description and enums from the manifest, then refresh the committed surface: `UPDATE_TOOL_SNAPSHOT=1 pytest tests/unit/test_schema_portability.py`. Keep parameters flat: primitives, enums, arrays of them, `T | None`. A one-value `Literal` becomes `const`, which Gemini rejects.
@@ -192,7 +192,7 @@ Each plist logs to `/tmp/homelab-<job>.{out,err}` (the manifest's `storage.launc
 - A job held with `launchctl disable` stays held: it's rendered but not loaded.
 - Jobs are never loaded from a linked git worktree: they'd break when it's removed. Load them from the main checkout.
 - Scripts a job runs can't read the external volumes under LaunchD until access is granted (D27). Jobs that need to read them run Python 3.11 instead (`io.homelab.mcp`, `io.homelab.snapshot`, `io.homelab.updatecheck`), which can.
-- `io.homelab.snapshot` runs `python3 -m homelab snapshot` every 15 minutes: history, incidents and versions in the state database.
+- `io.homelab.snapshot` runs `python3 -m homelab snapshot` every 15 minutes: history, incidents and versions in the state database, and a text when a storage tier starts or stops failing (`homelab/alerts.py`).
 - `io.homelab.curate` runs `python3 -m homelab curate run` nightly at 03:30: the saved photo rules, no model (`homelab/domains/photo_rules.py`); `auto_apply` only for private albums, capped and undoable.
 - `io.homelab.updatecheck` runs `python3 -m homelab updates offer` daily at 10:00: a newer Immich in its major version becomes a plan texted for approval, run only once a person approves it (`homelab/update_offers.py`). It never approves anything itself.
 - `io.homelab.plex` and `io.homelab.jellyfin` run their start script with `--foreground`: it stays while the app answers and exits after three failed checks in a row, so KeepAlive restarts the app only when it has stopped (D32).
