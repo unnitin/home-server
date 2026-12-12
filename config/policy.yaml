@@ -26,7 +26,8 @@ scopes:
   admin: { tiers: [T0, T1, T2] }
   curator:                                                      # docs/mcp-refactor/08
     tiers: [T0, T1, T2]
-    only: [photos_albums, photos_album_profile, photos_unsorted, media_items, memory_recall, job_status,
+    only: [photos_albums, photos_album_profile, photos_unsorted, media_items, media_match_candidates,
+           media_fix_match, memory_recall, job_status,
            curation_rule_test, photos_propose, review_apply, curation_changes, curation_undo,
            curation_rules, curation_rule_save, photos_album_add, photos_suggest_albums,
            plan_status, plan_execute]
@@ -155,6 +156,7 @@ tools:
   curation_rules: T0
   photos_unsorted: T0
   media_items: T0
+  media_match_candidates: T0  # keeps the servers' results an hour for media_fix_match
   audit_recent: T0
   job_status: T0
   job_logs: T0
@@ -204,6 +206,7 @@ tools:
   curation_undo: T1          # takes out exactly what curation added
   photos_album_add: T1       # a plan for a shared album or more than 20 photos
   photos_suggest_albums: T1  # private Review: New … albums only
+  media_fix_match: T1        # a plan when the movie is matched already
   photos_backup_db: { tier: T1, lock: immich-db }
   tailscale_serve_reconcile: { tier: T1, lock: serve }
   storage_ensure_layout: { tier: T1, lock: storage }

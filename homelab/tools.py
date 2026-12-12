@@ -20,7 +20,7 @@ from homelab import result as R
 from homelab.domains import actions, changes, context, curation, governance, health
 from homelab.domains import logs
 from homelab.domains import media
-from homelab.domains import memory, network
+from homelab.domains import memory, movies, network
 from homelab.domains import photo_rules, photos, review, suggest
 from homelab.domains import services
 from homelab.domains import storage, system, updates
@@ -51,6 +51,8 @@ TOOLS: dict[str, Callable[..., dict[str, Any]]] = {
     "photos_album_profile": curation.photos_album_profile,
     "photos_unsorted": curation.photos_unsorted,
     "media_items": curation.media_items,
+    # keeps what each server returned for an hour: media_fix_match applies only those
+    "media_match_candidates": movies.media_match_candidates,
     "curation_rule_test": review.curation_rule_test,
     "curation_changes": review.curation_changes,
     "curation_rules": photo_rules.curation_rules,
@@ -78,6 +80,7 @@ ACTIONS: dict[str, Callable[..., dict[str, Any]]] = {
     "media_process": actions.media_process,
     "media_retry_failed": actions.media_retry_failed,
     "library_scan": actions.library_scan,
+    "media_fix_match": movies.media_fix_match,
     "photos_run_job": actions.photos_run_job,
     "photos_backup_db": actions.photos_backup_db,
     "photos_propose": review.photos_propose,

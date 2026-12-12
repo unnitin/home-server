@@ -88,6 +88,9 @@ def test_movies_joined_by_file():
     assert rows["Home Video 2019"]["status"] == "unmatched"
     assert rows["Paddington"]["status"] == "only_plex"
     assert rows["Moana"]["status"] == "only_jellyfin"
+    # each row names its movie for the other movie tools
+    assert rows["Arrival"]["item"] == "p101"
+    assert rows["Moana"]["item"].startswith("j")
     assert r["data"]["counts"] == {
         "matched": 2,
         "mismatched": 1,

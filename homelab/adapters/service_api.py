@@ -79,8 +79,14 @@ class Client:
         except ValueError as err:
             raise ApiError(f"{self.service}: not JSON from {r.url}") from err
 
-    def get(self, path: str, public: bool = False) -> Any:
-        r = http.get(self.base + path, self._headers(public), timeout=self.timeout)
+    def get(
+        self, path: str, public: bool = False, timeout: Optional[float] = None
+    ) -> Any:
+        """`timeout` for a read that asks the internet (a match search goes to
+        the server's metadata provider); the client's otherwise."""
+        r = http.get(
+            self.base + path, self._headers(public), timeout=timeout or self.timeout
+        )
         return self._check(r)
 
     def post(
@@ -121,7 +127,13 @@ class Client:
         except ValueError:
             return None
 
-    def act(self, method: str, path: str, body: Any = None) -> int:
+    def act(
+        self,
+        method: str,
+        path: str,
+        body: Any = None,
+        timeout: Optional[float] = None,
+    ) -> int:
         """A request that changes something (T1 actions: a library scan, an
         Immich job). Returns the HTTP status; the body, often empty, is ignored."""
         r = http.request(
@@ -129,7 +141,7 @@ class Client:
             self.base + path,
             headers=self._headers(False),
             body=body,
-            timeout=self.timeout * 2,
+            timeout=timeout or self.timeout * 2,
         )
         if r.status is None:
             raise ApiError(f"{self.service}: no answer ({r.error})")

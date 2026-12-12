@@ -66,7 +66,7 @@ Both servers read the same files, so the control plane joins their items by file
 - Unmatched on one or both: `media_match_candidates` → the model picks → `media_fix_match` applies the same ID on both servers.
 - Matched to different IDs: the model explains the conflict and the fix becomes a plan for you to approve.
 
-Candidates come from each server's own match search (Plex's Fix Match, Jellyfin's Identify), so no extra account is needed. A free TMDB API key is optional. It would let the processor identify a file *before* filing it.
+Candidates come from each server's own match search (Plex's Fix Match, Jellyfin's Identify), so no extra account is needed. Each result is kept for an hour exactly as the server returned it, and `media_fix_match` sends that same result back, so the fix can only apply what the server itself offered. Jellyfin's results carry the TMDB id. Plex's may carry only Plex's own id. Then the tool asks Plex to look up the TMDB id (a search for `tmdb-N`) and pairs the two only if Plex returns the same result. A free TMDB API key is optional. It would let the processor identify a file *before* filing it.
 
 ### New movies (at ingest)
 ```

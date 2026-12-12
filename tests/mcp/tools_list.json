@@ -1012,6 +1012,33 @@
     "read_only": true
   },
   {
+    "name": "media_fix_match",
+    "input": {
+      "properties": {
+        "item": {
+          "title": "Item",
+          "type": "string"
+        },
+        "tmdb_id": {
+          "title": "Tmdb Id",
+          "type": "string"
+        },
+        "dry_run": {
+          "default": true,
+          "title": "Dry Run",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "item",
+        "tmdb_id"
+      ],
+      "title": "media_fix_matchArguments",
+      "type": "object"
+    },
+    "read_only": false
+  },
+  {
     "name": "media_items",
     "input": {
       "properties": {
@@ -1054,6 +1081,49 @@
     "input": {
       "properties": {},
       "title": "media_library_statsArguments",
+      "type": "object"
+    },
+    "read_only": true
+  },
+  {
+    "name": "media_match_candidates",
+    "input": {
+      "properties": {
+        "item": {
+          "title": "Item",
+          "type": "string"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "year": {
+          "anyOf": [
+            {
+              "maximum": 2100,
+              "minimum": 1880,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Year"
+        }
+      },
+      "required": [
+        "item"
+      ],
+      "title": "media_match_candidatesArguments",
       "type": "object"
     },
     "read_only": true
