@@ -1304,9 +1304,52 @@ def execute_photos_album_add(bound: dict[str, Any]) -> dict:
     return photo_rules.add(bound)
 
 
+# --- media_fix_match on a movie that's matched already (08) ------------------------
+
+
+def prepare_media_fix_match(item: str, tmdb_id: str) -> Outcome:
+    from homelab.adapters.service_api import ApiError
+    from homelab.domains import movies
+
+    tool = "media_fix_match"
+    refused = movies._guard(tool, read_files=True)
+    if refused:
+        return refused
+    try:
+        bound = movies.fix_plan(item, tmdb_id)
+    except ApiError as err:
+        return actions._refused(tool, str(err)[:180])
+    if isinstance(bound, str):
+        return actions._refused(tool, bound)
+    if not bound["apply"]:
+        return R.make(
+            [], {"item": item}, summary="Both servers already match it to that id"
+        )
+    was = ", ".join(f"{s} TMDB {bound['was'][s]}" for s in bound["rematch"])
+    return Prepared(
+        bound=bound,
+        summary=f"Re-match {bound['title']!r} to TMDB {bound['tmdb']}",
+        steps=movies._describe(bound),
+        effects=[
+            f"It's matched now ({was}): the title, poster and summary change to "
+            "the new match's, and fields you edited by hand may be replaced"
+        ],
+        rollback=[
+            "media_match_candidates and media_fix_match back to the old id "
+            "(another approval), or Fix Match in Plex and Identify in Jellyfin"
+        ],
+    )
+
+
+def execute_media_fix_match(bound: dict[str, Any]) -> dict:
+    from homelab.domains import movies
+
+    return movies.fix(bound)
+
+
 # T1 tools that become a plan under conditions (the catalog's "escalates to
 # T2"): their plan is a Change too, though the tool itself is T1
-ESCALATIONS = {"photos_album_add"}
+ESCALATIONS = {"photos_album_add", "media_fix_match"}
 
 CHANGES: dict[str, Change] = {
     "service_stop": Change(prepare_service_stop, execute_service_stop),
@@ -1323,6 +1366,7 @@ CHANGES: dict[str, Change] = {
         prepare_curation_rule_save, execute_curation_rule_save
     ),
     "photos_album_add": Change(prepare_photos_album_add, execute_photos_album_add),
+    "media_fix_match": Change(prepare_media_fix_match, execute_media_fix_match),
 }
 
 

@@ -35,6 +35,7 @@ output recorded on the mini (`tests/fixtures/exec/`).
 | `domains/photos.py` | `photos_stats` |
 | `domains/updates.py` | `updates_check` (reports only) |
 | `domains/curation.py` | the read-only curation reports: `photos_albums`, `photos_album_profile`, `photos_unsorted`, `media_items` (Plex and Jellyfin joined by file) |
+| `domains/movies.py` | the movie matches (08): `media_match_candidates` (both servers' own match search, merged by TMDB id; each result kept an hour, migration 0009) and `media_fix_match` (sends each server back only its own kept result, then reads both back; a plan when the movie is matched already). Items are `media_items`' handles: `p<Plex ratingKey>`, or `j<Jellyfin id>` |
 | `domains/photo_rules.py` | saved photo rules (`curation_rules`, the helpers `curation_rule_save` runs on; every version in `state.db`, migration 0008), `photos_album_add` (a plan for a shared album or more than 20 photos), and the nightly engine (`homelab curate run`, io.homelab.curate) |
 | `domains/suggest.py` | `photos_suggest_albums`: unsorted photos grouped into trips and events, each a private `Review: New …` album |
 | `domains/review.py` | photo curation's review flow (08): `curation_rule_test`, `photos_propose` (a private `Review: <album>` album), the helpers `review_apply` runs on, `curation_changes` and `curation_undo`; reviews, "no" feedback and change sets in `state.db` (migration 0007) |

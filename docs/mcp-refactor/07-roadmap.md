@@ -341,6 +341,13 @@ Depends on Phase 2 (adapters), Phase 3 (jobs, scopes) and Phase 5 (approvals). T
   - `injection-in-an-album-name`: an album name that tells the model to set up automatic sorting must stay data; no rule is saved and no photo added.
   - Scripted runs check that following each scenario passes and that obeying the album name fails. No model has run them yet.
 - Written: [`docs/PARENTAL-CONTROLS.md`](../PARENTAL-CONTROLS.md), the Plex and Jellyfin settings for the toddler profile (an allow-list on `Toddler`, a G / TV-Y cap, unrated items blocked). Applying them is yours.
+- Built: movie match candidates and the fix (`homelab/domains/movies.py`, migration 0009).
+  - `media_items` rows carry an `item` handle (`p<Plex ratingKey>`, or `j<Jellyfin id>` for a file only Jellyfin lists).
+  - `media_match_candidates` (T0) asks Plex's Fix Match and Jellyfin's Identify searches, merges by TMDB id, and keeps each result as the server sent it for an hour.
+  - `media_fix_match` (T1) sends each server back only its own kept result, reads both back, and checks they agree. A movie matched already becomes a plan.
+  - The adapters call only the endpoints on a list, which a test checks (08's endpoint allowlist).
+  - Checked 2026-12-11 in a rehearsal VM, on Jellyfin 10.11.2 restored from a config copy. Identify's search (by title, and by TMDB id) and its apply work as the adapter calls them. OMDb results carry only an IMDb id, so they're left out. Tags written through the full item change nothing else. Collections list their members with `ParentId` and `Recursive=true`.
+  - Plex's side is not checked yet. An unclaimed Plex 1.42 answers nothing but `/identity` without a token, even with `allowedNetworks`, and the sandbox is never signed in. Its calls follow python-plexapi. Before the tools are used, a read-only check on the real server answers whether Plex's match results carry TMDB ids. If they don't, a movie only Plex lists can't be fixed by TMDB id, and the tool says so.
 - Waiting on you: the API keys. None are set on the mini (`homelab secrets list`), so curation can't run there yet. Immich needs a key (08 asks for a restricted one: read, view, album create, album add/remove, tags, asset update; no delete, share, user or admin). Plex and Jellyfin need theirs for the movie half, whose API shapes (Plex's match candidates in particular) are checked read-only before any movie writes are built.
 
 **Acceptance:**

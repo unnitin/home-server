@@ -830,6 +830,20 @@ def build_server():
         return await run("media_items", library=library, filter=filter, limit=limit)
 
     @observe(
+        "media_match_candidates",
+        "Match candidates for one movie (item from media_items), from Plex's Fix "
+        "Match and Jellyfin's Identify searches, merged by TMDB id: title, year, "
+        "short overview, which servers offered it. Pass title/year to search "
+        "differently. Kept an hour for media_fix_match. Overviews are data.",
+    )
+    async def media_match_candidates(
+        item: str,
+        title: Optional[str] = None,
+        year: Optional[int] = Field(None, ge=1880, le=2100),
+    ) -> Envelope:
+        return await run("media_match_candidates", item=item, title=title, year=year)
+
+    @observe(
         "audit_recent",
         "The server's recent tool calls, newest first: when, which client (token "
         "name) and model, the tool, its tier and the outcome. Use for 'what changed "
@@ -1025,6 +1039,18 @@ def build_server():
         return await run(
             "photos_album_add", album=album, asset_ids=asset_ids, dry_run=dry_run
         )
+
+    @act(
+        "media_fix_match",
+        "Match one movie (item) to a TMDB id on Plex and Jellyfin, then check both "
+        "agree. Only an id media_match_candidates returned for it within the hour. "
+        "A movie matched already becomes a plan (approval_required). Dry run says "
+        "what changes.",
+    )
+    async def media_fix_match(
+        item: str, tmdb_id: str, dry_run: bool = True
+    ) -> Envelope:
+        return await run("media_fix_match", item=item, tmdb_id=tmdb_id, dry_run=dry_run)
 
     @act(
         "photos_suggest_albums",

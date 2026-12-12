@@ -155,6 +155,8 @@ def _movie_section() -> Optional[str]:
 def join_movies(
     plex: list[plex_api.Movie], jelly: list[jellyfin_api.Movie]
 ) -> list[dict[str, Any]]:
+    """One row per movie file. `item` names it in the other movie tools:
+    p<Plex ratingKey>, or j<Jellyfin id> for a file only Jellyfin lists."""
     by_path = {j.path: j for j in jelly}
     rows, seen = [], set()
     for p in plex:
@@ -171,6 +173,7 @@ def join_movies(
             status = "matched"
         rows.append(
             {
+                "item": f"p{p.key}",
                 "title": p.title,
                 "year": p.year,
                 "file": p.files[0] if p.files else "",
@@ -184,6 +187,7 @@ def join_movies(
         if j.path not in seen:
             rows.append(
                 {
+                    "item": f"j{j.id}",
                     "title": j.title,
                     "year": j.year,
                     "file": j.path,

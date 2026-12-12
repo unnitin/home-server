@@ -45,6 +45,8 @@
         "photos_album_profile",
         "photos_unsorted",
         "media_items",
+        "media_match_candidates",
+        "media_fix_match",
         "memory_recall",
         "job_status",
         "curation_rule_test",
@@ -178,6 +180,7 @@
     "curation_rules": "T0",
     "photos_unsorted": "T0",
     "media_items": "T0",
+    "media_match_candidates": "T0",
     "audit_recent": "T0",
     "job_status": "T0",
     "job_logs": "T0",
@@ -230,6 +233,7 @@
     "curation_undo": "T1",
     "photos_album_add": "T1",
     "photos_suggest_albums": "T1",
+    "media_fix_match": "T1",
     "photos_backup_db": {
       "tier": "T1",
       "lock": "immich-db"

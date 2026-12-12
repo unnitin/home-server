@@ -1,4 +1,6 @@
-"""Plex Media Server's local API: version, library sections, counts, new items.
+"""Plex Media Server's local API: version, library sections, counts, new items,
+and for the movie tools (08) only: match search, apply a match, labels and
+collections. Nothing else that writes.
 
 The token goes in the X-Plex-Token header, never the URL, so it can't land in
 an access log. `homelab secrets import-plex` can copy the server's own token
@@ -8,7 +10,8 @@ from its preferences into the Keychain, if you choose to.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Optional
+from typing import Any, Optional
+from urllib.parse import urlencode
 
 from homelab.adapters.service_api import Client
 
@@ -26,6 +29,8 @@ class Section:
     scanned_at: Optional[int]  # epoch seconds
     refreshing: bool
     items: Optional[int] = None
+    agent: str = ""  # the metadata agent its match search asks
+    language: str = ""
 
 
 @dataclass(frozen=True)
@@ -70,6 +75,8 @@ def sections(c: Optional[Client] = None, counts: bool = True) -> list[Section]:
                 scanned_at=d.get("scannedAt"),
                 refreshing=bool(d.get("refreshing")),
                 items=items,
+                agent=d.get("agent", ""),
+                language=d.get("language", ""),
             )
         )
     return out
@@ -112,32 +119,103 @@ class Movie:
     added_at: Optional[int]
 
 
+def _tmdb(guids: list[dict[str, Any]]) -> Optional[str]:
+    ids = [g.get("id", "") for g in guids or []]
+    return next((g.split("://", 1)[1] for g in ids if g.startswith("tmdb://")), None)
+
+
+def _movie(m: dict[str, Any]) -> Movie:
+    files = tuple(
+        p.get("file", "") for media in m.get("Media", []) for p in media.get("Part", [])
+    )
+    return Movie(
+        key=str(m.get("ratingKey", "")),
+        title=m.get("title", ""),
+        year=m.get("year"),
+        tmdb=_tmdb(m.get("Guid", [])),
+        matched=not str(m.get("guid", "")).startswith("local://"),
+        files=files,
+        labels=tuple(lab.get("tag", "") for lab in m.get("Label", [])),
+        added_at=m.get("addedAt"),
+    )
+
+
 def movies(section: str, c: Optional[Client] = None) -> list[Movie]:
     c = c or client()
     mc = c.get(f"/library/sections/{section}/all?type=1&includeGuids=1").get(
         "MediaContainer", {}
     )
-    out = []
-    for m in mc.get("Metadata", []):
-        guids = [g.get("id", "") for g in m.get("Guid", [])]
-        tmdb = next(
-            (g.split("://", 1)[1] for g in guids if g.startswith("tmdb://")), None
-        )
-        files = tuple(
-            p.get("file", "")
-            for media in m.get("Media", [])
-            for p in media.get("Part", [])
-        )
-        out.append(
-            Movie(
-                key=str(m.get("ratingKey", "")),
-                title=m.get("title", ""),
-                year=m.get("year"),
-                tmdb=tmdb,
-                matched=not str(m.get("guid", "")).startswith("local://"),
-                files=files,
-                labels=tuple(lab.get("tag", "") for lab in m.get("Label", [])),
-                added_at=m.get("addedAt"),
-            )
-        )
-    return out
+    return [_movie(m) for m in mc.get("Metadata", [])]
+
+
+def _key(key: str) -> str:
+    if not str(key).isdigit():
+        raise ValueError(f"not a Plex ratingKey: {key!r}")
+    return str(key)
+
+
+def movie(key: str, c: Optional[Client] = None) -> Optional[Movie]:
+    mc = (c or client()).get(f"/library/metadata/{_key(key)}?includeGuids=1")
+    found = mc.get("MediaContainer", {}).get("Metadata", [])
+    return _movie(found[0]) if found else None
+
+
+# --- the movie tools' match search and fix (08) -----------------------------------
+
+SEARCH_TIMEOUT = 30  # the search goes to Plex's metadata provider
+
+
+def match_search(
+    key: str,
+    title: str,
+    year: Optional[int] = None,
+    c: Optional[Client] = None,
+) -> list[dict[str, Any]]:
+    """Plex's Fix Match search for one item: its SearchResult entries."""
+    c = c or client()
+    section = movie_section(c)
+    params = {"manual": 1, "title": title}
+    if year:
+        params["year"] = int(year)
+    if section and section.agent:
+        params.update(agent=section.agent, language=section.language)
+    mc = c.get(
+        f"/library/metadata/{_key(key)}/matches?{urlencode(params)}",
+        timeout=SEARCH_TIMEOUT,
+    ).get("MediaContainer", {})
+    return [r for r in mc.get("SearchResult", []) if isinstance(r, dict)]
+
+
+def by_tmdb(key: str, tmdb: str, c: Optional[Client] = None) -> Optional[dict]:
+    """Plex's own answer for a TMDB id (searching "tmdb-N"): one result or None."""
+    found = match_search(key, f"tmdb-{int(tmdb)}", c=c)
+    return found[0] if len(found) == 1 else None
+
+
+def result_tmdb(r: dict[str, Any]) -> Optional[str]:
+    return _tmdb(r.get("Guid", []))
+
+
+def result_view(r: dict[str, Any]) -> dict[str, Any]:
+    return {"title": r.get("name"), "year": r.get("year"), "overview": r.get("summary")}
+
+
+def apply_match(
+    key: str,
+    guid: str,
+    name: Optional[str] = None,
+    year: Optional[int] = None,
+    c: Optional[Client] = None,
+) -> int:
+    params: dict[str, Any] = {"guid": guid}
+    if name:
+        params["name"] = name
+    if year:
+        params["year"] = int(year)
+    return (c or client()).act(
+        "PUT", f"/library/metadata/{_key(key)}/match?{urlencode(params)}", timeout=60
+    )
+
+
+def movie_section(c: Optional[Client] = None) -> Optional[Section]:
+    return next((s for s in sections(c, counts=False) if s.type == "movie"), None)
