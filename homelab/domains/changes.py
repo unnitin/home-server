@@ -1347,9 +1347,63 @@ def execute_media_fix_match(bound: dict[str, Any]) -> dict:
     return movies.fix(bound)
 
 
+# --- media_label and media_unlabel as plans (08) ------------------------------------
+
+
+def _prepare_label(tool: str, items, label: str, kind: str, adding: bool) -> Outcome:
+    from homelab.adapters.service_api import ApiError
+    from homelab.domains import movie_labels, movies
+
+    refused = movies._guard(tool, read_files=False)
+    if refused:
+        return refused
+    try:
+        bound = movie_labels.label_plan(list(items or []), label, kind, adding)
+    except ApiError as err:
+        return actions._refused(tool, str(err)[:180])
+    if isinstance(bound, str):
+        return actions._refused(tool, bound)
+    if not bound["items"]:
+        return R.make([], {"changed": []}, summary="Nothing to change")
+    n, name = len(bound["items"]), bound["label"]
+    effects = []
+    if bound["access"] and adding:
+        effects.append(
+            f"{name} is an access label: the profile that allows only {name} "
+            f"will show {'this movie' if n == 1 else f'these {n} movies'}"
+        )
+    elif bound["access"]:
+        effects.append(f"the {name} profile stops showing them")
+    return Prepared(
+        bound=bound,
+        summary=f"{'Add' if adding else 'Remove'} {bound['kind']} {name!r} on "
+        f"{n} movie{'s' if n != 1 else ''}",
+        steps=movie_labels._describe(bound),
+        effects=effects,
+        rollback=[
+            f"media_{'un' if adding else ''}label(items=[…], label={name!r}, "
+            f"kind='{bound['kind']}')"
+        ],
+    )
+
+
+def prepare_media_label(items: list, label: str, kind: str = "label") -> Outcome:
+    return _prepare_label("media_label", items, label, kind, True)
+
+
+def prepare_media_unlabel(items: list, label: str, kind: str = "label") -> Outcome:
+    return _prepare_label("media_unlabel", items, label, kind, False)
+
+
+def execute_media_label(bound: dict[str, Any]) -> dict:
+    from homelab.domains import movie_labels
+
+    return movie_labels.apply(bound)
+
+
 # T1 tools that become a plan under conditions (the catalog's "escalates to
 # T2"): their plan is a Change too, though the tool itself is T1
-ESCALATIONS = {"photos_album_add", "media_fix_match"}
+ESCALATIONS = {"photos_album_add", "media_fix_match", "media_label", "media_unlabel"}
 
 CHANGES: dict[str, Change] = {
     "service_stop": Change(prepare_service_stop, execute_service_stop),
@@ -1367,6 +1421,8 @@ CHANGES: dict[str, Change] = {
     ),
     "photos_album_add": Change(prepare_photos_album_add, execute_photos_album_add),
     "media_fix_match": Change(prepare_media_fix_match, execute_media_fix_match),
+    "media_label": Change(prepare_media_label, execute_media_label),
+    "media_unlabel": Change(prepare_media_unlabel, execute_media_label),
 }
 
 

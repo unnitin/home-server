@@ -78,7 +78,7 @@ Home videos have no rating, so only you can add them. The agent never labels an 
 
 When the movie tools exist, the server enforces these rules whatever the model says:
 
-- It may **propose** `Toddler` only for items rated G (films) or TV-Y (shows). It never proposes it for an unrated item, or for one with any of the genres Horror, Thriller, Crime, War or Mystery.
+- It may **propose** `Toddler` only for items rated G (films) or TV-Y (shows), as both Plex and Jellyfin report them. The rules live in `config/homelab.yaml` (`media.access_labels`), and the server checks them itself: an item outside them is refused before any plan exists. It never proposes it for an unrated item, or for one with any of the genres Horror, Thriller, Crime, War or Mystery.
 - **Every addition needs your approval**, every time. No saved rule may add it on its own.
 - **Removing it needs no approval**, because that only takes something away from the profile.
 - The approval message shows the rating, genres, runtime and summary. The agent may add a caution, such as a frightening scene it knows of, but it can never argue that something is safe. Your approval decides.

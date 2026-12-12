@@ -47,6 +47,8 @@
         "media_items",
         "media_match_candidates",
         "media_fix_match",
+        "media_label",
+        "media_unlabel",
         "memory_recall",
         "job_status",
         "curation_rule_test",
@@ -234,6 +236,8 @@
     "photos_album_add": "T1",
     "photos_suggest_albums": "T1",
     "media_fix_match": "T1",
+    "media_label": "T1",
+    "media_unlabel": "T1",
     "photos_backup_db": {
       "tier": "T1",
       "lock": "immich-db"

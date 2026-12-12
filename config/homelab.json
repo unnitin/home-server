@@ -279,6 +279,23 @@
         "dir": "collections",
         "staging": "collections"
       }
+    },
+    "access_labels": {
+      "Toddler": {
+        "movie_ratings": [
+          "G"
+        ],
+        "show_ratings": [
+          "TV-Y"
+        ],
+        "excluded_genres": [
+          "Horror",
+          "Thriller",
+          "Crime",
+          "War",
+          "Mystery"
+        ]
+      }
     }
   },
   "photos": {

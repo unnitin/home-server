@@ -1053,6 +1053,39 @@ def build_server():
         return await run("media_fix_match", item=item, tmdb_id=tmdb_id, dry_run=dry_run)
 
     @act(
+        "media_label",
+        "Add a label (or a collection) to movies (items from media_items) on Plex "
+        "and Jellyfin. An access label such as Toddler, or more than 20 movies, "
+        "becomes a plan (approval_required); the server refuses an access label "
+        "on a movie outside its rules. Dry run lists the changes.",
+    )
+    async def media_label(
+        items: list[str],
+        label: str,
+        kind: Literal["label", "collection"] = "label",
+        dry_run: bool = True,
+    ) -> Envelope:
+        return await run(
+            "media_label", items=items, label=label, kind=kind, dry_run=dry_run
+        )
+
+    @act(
+        "media_unlabel",
+        "Take a label (or a collection) off movies on Plex and Jellyfin. A plan "
+        "(approval_required), except for an access label: removing access needs "
+        "none. Dry run lists the changes.",
+    )
+    async def media_unlabel(
+        items: list[str],
+        label: str,
+        kind: Literal["label", "collection"] = "label",
+        dry_run: bool = True,
+    ) -> Envelope:
+        return await run(
+            "media_unlabel", items=items, label=label, kind=kind, dry_run=dry_run
+        )
+
+    @act(
         "photos_suggest_albums",
         "Group photos in no album, taken within `since`, into new albums to "
         "consider: trips (days away from home) or events (one busy day). Each "

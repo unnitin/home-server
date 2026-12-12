@@ -31,7 +31,7 @@ guards:                                        # preconditions checked before T1
 
 escalate:                                      # T1 calls that become T2 plans when any condition holds (08)
   photos_album_add: [ "album.shared", "count > curation.photos.direct_add_max" ]
-  media_label:      [ "label in curation.media.access_labels" ]
+  media_label:      [ "label in media.access_labels" ]
   media_fix_match:  [ "item.already_matched" ]
   media_edit:       [ "field == content_rating", "field.has_value" ]
 ```

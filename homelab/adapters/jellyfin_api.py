@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from typing import Any, Optional
 from urllib.parse import quote
 
-from homelab.adapters.service_api import Client
+from homelab.adapters.service_api import ApiError, Client
 
 
 def client() -> Client:
@@ -156,3 +156,85 @@ def apply_remote(
         result,
         timeout=60,
     )
+
+
+# --- tags and collections (08) ------------------------------------------------------
+
+
+def admin_id(c: Optional[Client] = None) -> str:
+    """The first administrator: whose view of an item its full record comes from."""
+    for u in (c or client()).get("/Users"):
+        if (u.get("Policy") or {}).get("IsAdministrator"):
+            return str(u.get("Id", ""))
+    raise ApiError("jellyfin: no administrator user")
+
+
+def full_item(item_id: str, c: Optional[Client] = None) -> dict[str, Any]:
+    c = c or client()
+    return c.get(f"/Users/{_id(admin_id(c))}/Items/{_id(item_id)}")
+
+
+@dataclass(frozen=True)
+class Details:
+    rating: Optional[str]  # OfficialRating, or None (unrated)
+    genres: tuple[str, ...]
+    tags: tuple[str, ...]
+    minutes: Optional[int]
+    summary: str
+
+
+def details(item_id: str, c: Optional[Client] = None) -> Details:
+    i = full_item(item_id, c)
+    ticks = i.get("RunTimeTicks")
+    return Details(
+        rating=i.get("OfficialRating") or None,
+        genres=tuple(i.get("Genres") or ()),
+        tags=tuple(i.get("Tags") or ()),
+        minutes=round(ticks / 600_000_000) if ticks else None,
+        summary=i.get("Overview") or "",
+    )
+
+
+def set_tags(item_id: str, tags: list[str], c: Optional[Client] = None) -> int:
+    """Jellyfin updates an item from its whole record: read it, change Tags only,
+    send it back (checked in a rehearsal VM: nothing else changes)."""
+    c = c or client()
+    item = full_item(item_id, c)
+    item["Tags"] = list(tags)
+    return c.act("POST", f"/Items/{_id(item_id)}", item)
+
+
+def collection_id(name: str, c: Optional[Client] = None) -> Optional[str]:
+    data = (c or client()).get("/Items?IncludeItemTypes=BoxSet&Recursive=true")
+    for i in data.get("Items", []):
+        if i.get("Name") == name:
+            return str(i.get("Id"))
+    return None
+
+
+def collection_members(cid: str, c: Optional[Client] = None) -> set[str]:
+    data = (c or client()).get(f"/Items?ParentId={_id(cid)}&Recursive=true")
+    return {str(i.get("Id")) for i in data.get("Items", [])}
+
+
+def add_to_collection(name: str, ids: list[str], c: Optional[Client] = None) -> str:
+    """Into the collection named `name`, made if it's new. Returns its id."""
+    c = c or client()
+    joined = ",".join(_id(i) for i in ids)
+    cid = collection_id(name, c)
+    if cid is None:
+        made = c.post(f"/Collections?Name={quote(name)}&Ids={joined}", None)
+        return str((made or {}).get("Id", ""))
+    c.act("POST", f"/Collections/{_id(cid)}/Items?Ids={joined}")
+    return cid
+
+
+def remove_from_collection(
+    name: str, ids: list[str], c: Optional[Client] = None
+) -> Optional[str]:
+    c = c or client()
+    cid = collection_id(name, c)
+    if cid is not None:
+        joined = ",".join(_id(i) for i in ids)
+        c.act("DELETE", f"/Collections/{_id(cid)}/Items?Ids={joined}")
+    return cid
