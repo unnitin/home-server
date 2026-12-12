@@ -471,6 +471,21 @@ def cmd_bundle(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_media_enrich(args: argparse.Namespace) -> int:
+    """media_enrich's job: every movie in scope checked, one at a time."""
+    from homelab.domains import movie_enrich
+    from homelab.state.history import seconds
+
+    since_s = seconds(args.since) if args.scope == "new_since" else None
+    out = movie_enrich.run(args.scope, since_s, args.item)
+    print(
+        f"{out['checked']} checked: {out['ok']} ok, {len(out['fixed'])} fixed, "
+        f"{out['review_count']} to review, {len(out['errors'])} errors"
+    )
+    print("::result " + json.dumps(out))
+    return 1 if out["errors"] and not (out["ok"] or out["fixed"]) else 0
+
+
 def cmd_guard(args: argparse.Namespace) -> int:
     """Exit 0 when a scheduled local-model run may go ahead, 1 to defer it."""
     from homelab import guard
@@ -661,6 +676,11 @@ def build_parser() -> argparse.ArgumentParser:
     bd = top.add_parser("bundle", help="a redacted log bundle (logs_collect)")
     bd.add_argument("--since", default="24h")
     bd.set_defaults(fn=cmd_bundle)
+    me = top.add_parser("media-enrich", help="media_enrich's job: check movie matches")
+    me.add_argument("--scope", choices=["item", "new_since", "backfill"], required=True)
+    me.add_argument("--since", default="7d")
+    me.add_argument("--item")
+    me.set_defaults(fn=cmd_media_enrich)
     sd = top.add_parser("sudoers", help="the scoped sudo rule for pmset")
     sub = sd.add_subparsers(dest="command", required=True)
     rd = sub.add_parser("render", help="print /etc/sudoers.d/homelab")

@@ -78,7 +78,7 @@ watcher → processor (fixed parser) → library scan → media_enrich
 4. **Renames that embed the ID** (`Dune (2021) {tmdb-438631}`) apply only to items under 24 hours old that have never been played, so no watch history is lost. Plex documents `{tmdb-…}` and `{imdb-tt…}` in folder names. Jellyfin's docs accept the ID in `[]`, `()` or `{}`, and take `tmdb-`, `imdb-` and `tvdb-` as aliases of `tmdbid-` and the rest, with `{tmdb-680}` among their examples. A Plex forum test found `[tmdb-N]` honored and `{tmdbid-N}` ignored. So on paper `{tmdb-N}` works on both (checked 2026-12-09, from the docs only). A live check on Plex 1.42 and Jellyfin 10.11 is still the first thing Phase 6 does. If it fails on either, matching stays API-only.
 
 ### Movies already in the libraries (backfill)
-`media_items(filter=unmatched)` and `media_items(filter=mismatched)` give the work list. `media_enrich(scope=backfill)` runs the same checks as a job in batches, with one plan per batch of uncertain items.
+`media_items(filter=unmatched)` and `media_items(filter=mismatched)` give the work list. `media_enrich(scope=backfill)` runs the same checks as a job, one movie at a time. It applies only the unambiguous fixes: a movie unmatched everywhere, with one candidate that fits its folder and is offered by every server it's on. It lists the uncertain ones for the agent or a person, who use `media_match_candidates` and `media_fix_match` (a plan for anything matched already).
 
 ### What the agent may write
 

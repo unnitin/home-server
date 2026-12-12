@@ -135,20 +135,12 @@ def _short(text: Optional[str]) -> str:
     return text if len(text) <= OVERVIEW else text[: OVERVIEW - 1] + "…"
 
 
-def media_match_candidates(
-    item: str, title: Optional[str] = None, year: Optional[int] = None
-) -> dict:
-    tool = "media_match_candidates"
-    refused = _guard(tool, read_files=False)
-    if refused:
-        return refused
-    try:
-        found = find(item)
-    except ApiError as err:
-        return R.error(str(err)[:180])
-    if isinstance(found, str):
-        return R.error(found, ["media_items(filter='unmatched')"])
-    name, yr = title or found.title, year or found.year
+def search(
+    found: Item, name: str, yr: Optional[int]
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict]]:
+    """Both servers' searches for one movie: (candidates with a TMDB id, ranked;
+    Plex's results without one; warnings). Each server's results are kept."""
+    item = found.item
     merged: dict[str, dict[str, Any]] = {}
     plex_only: list[dict[str, Any]] = []
     checks: list[dict] = []
@@ -198,12 +190,31 @@ def media_match_candidates(
         except ApiError as err:
             checks.append(R.check("media.plex.search", "warn", str(err)[:180], "plex"))
     _prune()
-    servers = [s for s, x in (("plex", found.plex), ("jellyfin", found.jelly)) if x]
-    rows = sorted(
+    ranked = sorted(
         merged.values(),
         key=lambda c: (-len(c["servers"]), c.get("year") != yr, c["title"] or ""),
     )
-    rows = (rows + plex_only)[:SHOWN]
+    return ranked, plex_only, checks
+
+
+def media_match_candidates(
+    item: str, title: Optional[str] = None, year: Optional[int] = None
+) -> dict:
+    tool = "media_match_candidates"
+    refused = _guard(tool, read_files=False)
+    if refused:
+        return refused
+    try:
+        found = find(item)
+    except ApiError as err:
+        return R.error(str(err)[:180])
+    if isinstance(found, str):
+        return R.error(found, ["media_items(filter='unmatched')"])
+    name, yr = title or found.title, year or found.year
+    ranked, plex_only, checks = search(found, name, yr)
+    merged = {c["tmdb"]: c for c in ranked}
+    servers = [s for s, x in (("plex", found.plex), ("jellyfin", found.jelly)) if x]
+    rows = (ranked + plex_only)[:SHOWN]
     for c in rows:
         c["overview"] = _short(c.get("overview"))
     both = [c for c in rows if all(s in c["servers"] for s in servers)]

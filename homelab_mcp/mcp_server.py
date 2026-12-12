@@ -1086,6 +1086,23 @@ def build_server():
         )
 
     @act(
+        "media_enrich",
+        "Check movies' matches without a model, as a job: one movie (item), those "
+        "added within `since`, or all (backfill). Applies a match only when a movie "
+        "is unmatched everywhere and exactly one candidate fits its folder's title "
+        "and year; lists the rest for review. Dry run says what it covers.",
+    )
+    async def media_enrich(
+        scope: Literal["item", "new_since", "backfill"] = "new_since",
+        since: str = "7d",
+        item: Optional[str] = None,
+        dry_run: bool = True,
+    ) -> Envelope:
+        return await run(
+            "media_enrich", scope=scope, since=since, item=item, dry_run=dry_run
+        )
+
+    @act(
         "photos_suggest_albums",
         "Group photos in no album, taken within `since`, into new albums to "
         "consider: trips (days away from home) or events (one busy day). Each "

@@ -677,3 +677,99 @@ def test_jellyfin_tags_change_only_the_tags(wire):
     post = wire.sent[-1]
     assert post["method"] == "POST" and post["path"] == "/Items/abc"
     assert post["body"] == {**record, "Tags": ["a", "Sci-fi night"]}
+
+
+# --- media_enrich -------------------------------------------------------------------
+
+from homelab.domains import movie_enrich  # noqa: E402
+
+
+@pytest.mark.parametrize(
+    "path, title, year, tmdb",
+    [
+        ("/m/Dune (2021)/Dune (2021).mkv", "Dune", 2021, None),
+        ("/m/Dune (2021) {tmdb-438631}/Dune.mkv", "Dune", 2021, "438631"),
+        ("/m/Dune (2021) [tmdbid-438631]/Dune.mkv", "Dune", 2021, "438631"),
+        ("/m/Blade Runner 2049 (2017)/b.mkv", "Blade Runner 2049", 2017, None),
+        ("/m/loose/Arrival (2016).mkv", "Arrival", 2016, None),
+    ],
+)
+def test_what_a_folder_says(path, title, year, tmdb):
+    assert movie_enrich.expected(path) == movie_enrich.Expected(title, year, tmdb)
+    assert movie_enrich.expected("/m/Home videos/clip.mov") is None
+
+
+def enrich(**kw) -> dict:
+    return movie_enrich.run(say=lambda line: None, pause_s=0, **kw)
+
+
+@pytest.mark.parametrize("carry", [False, True])
+def test_a_backfill_fixes_only_the_unambiguous(servers, carry):
+    servers.plex_results_carry_tmdb = carry
+    out = enrich(scope="backfill")
+    assert out["checked"] == 4 and out["ok"] == 1  # Arrival
+    why = {r["item"]: r["why"] for r in out["review"]}
+    if carry:  # Plex says which TMDB film each result is: Dune (2021) is fixable
+        assert [f["item"] for f in out["fixed"]] == ["p204"]
+        assert servers.writes == [("plex", "204", "438631")]
+    else:  # Plex only, and its results don't say: nothing to fix it by
+        assert out["fixed"] == [] and "no candidate" in why["p204"]
+        assert servers.writes == []
+    assert "servers disagree" in why["p202"]  # The Thing: a person decides
+    assert "no candidate" in why["p201"]  # 'Dune 2021 (2160)': the old parser's name
+    assert servers.films["202"].jelly_tmdb == "60935"  # nothing re-matched
+
+
+def test_a_clean_folder_is_matched_on_both_servers(servers):
+    servers.films["201"].file = "/Volumes/warmstore/movies/Dune (2021)/Dune.mkv"
+    out = enrich(scope="item", item="p201")
+    assert out["fixed"][0]["tmdb"] == "438631"
+    assert sorted(servers.writes) == [
+        ("jellyfin", "201", "438631"),
+        ("plex", "201", "438631"),
+    ]
+
+
+def test_an_id_in_the_folder_decides_between_remakes(servers):
+    folder = "Dune (1984) {tmdb-841}"
+    servers.films["201"].file = f"/Volumes/warmstore/movies/{folder}/d.mkv"
+    out = enrich(scope="item", item="p201")
+    assert out["fixed"][0]["tmdb"] == "841"
+
+
+def test_a_match_that_disagrees_with_its_folder_is_for_review(servers):
+    servers.films["203"].file = "/Volumes/warmstore/movies/Arrival (2017)/a.mkv"
+    out = enrich(scope="item", item="p203")
+    assert out["review"][0]["why"] == "matched to a 2016 film; the folder says 2017"
+    assert not servers.writes
+
+
+def test_new_since_covers_only_recent_additions(servers):
+    assert enrich(scope="new_since", since_s=3600)["checked"] == 0
+
+
+def test_the_tool_runs_it_as_a_job(servers, box):
+    dry = tools.call("media_enrich", scope="backfill")
+    assert dry["data"]["dry_run"] is True and not box.submitted
+    r = tools.call("media_enrich", scope="new_since", since="3d", dry_run=False)
+    assert r["status"] == "pending", r
+    (job,) = box.submitted
+    assert job["argv"] == [
+        "python",
+        "-m",
+        "homelab",
+        "media-enrich",
+        "--scope",
+        "new_since",
+        "--since",
+        "3d",
+    ]
+    assert job["lock"] == "media"
+    bad = tools.call("media_enrich", scope="item", dry_run=False)
+    assert bad["status"] == "error"
+
+
+def test_enrich_waits_for_the_media_tier(servers, box):
+    box.unmount(box.m.media.tier)
+    r = tools.call("media_enrich", scope="backfill", dry_run=False)
+    assert r["data"]["refused"] and not box.submitted

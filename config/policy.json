@@ -49,6 +49,7 @@
         "media_fix_match",
         "media_label",
         "media_unlabel",
+        "media_enrich",
         "memory_recall",
         "job_status",
         "curation_rule_test",
@@ -238,6 +239,10 @@
     "media_fix_match": "T1",
     "media_label": "T1",
     "media_unlabel": "T1",
+    "media_enrich": {
+      "tier": "T1",
+      "lock": "media"
+    },
     "photos_backup_db": {
       "tier": "T1",
       "lock": "immich-db"

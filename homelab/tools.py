@@ -20,7 +20,7 @@ from homelab import result as R
 from homelab.domains import actions, changes, context, curation, governance, health
 from homelab.domains import logs
 from homelab.domains import media
-from homelab.domains import memory, movie_labels, movies, network
+from homelab.domains import memory, movie_enrich, movie_labels, movies, network
 from homelab.domains import photo_rules, photos, review, suggest
 from homelab.domains import services
 from homelab.domains import storage, system, updates
@@ -83,6 +83,7 @@ ACTIONS: dict[str, Callable[..., dict[str, Any]]] = {
     "media_fix_match": movies.media_fix_match,
     "media_label": movie_labels.media_label,
     "media_unlabel": movie_labels.media_unlabel,
+    "media_enrich": movie_enrich.media_enrich,
     "photos_run_job": actions.photos_run_job,
     "photos_backup_db": actions.photos_backup_db,
     "photos_propose": review.photos_propose,
