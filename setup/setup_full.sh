@@ -43,7 +43,7 @@ read -r -p "Proceed to (re)build arrays now? [y/N] " a; case "$a" in
     echo "🔧 Creating RAID arrays and mounting storage..."
     if ! {
       [[ -n "${SSD_DISKS:-}"  ]] && scripts/storage/create_ssd_raid.sh
-      [[ -n "${NVME_DISKS:-}" ]] && scripts/storage/create_nvme_raid.sh  
+      [[ -n "${NVME_DISKS:-}" ]] && scripts/storage/create_nvme_raid.sh
       [[ -n "${COLD_DISKS:-}" ]] && scripts/storage/create_hdd_raid.sh
       echo "🔧 Configuring mount points and services..."
       scripts/storage/format_and_mount.sh
@@ -55,7 +55,7 @@ read -r -p "Proceed to (re)build arrays now? [y/N] " a; case "$a" in
       echo "   - Verify no other processes are using the disks"
       exit 1
     fi
-    
+
     echo "✅ Storage setup completed successfully!"
     if [[ "${DEBUG:-0}" == "1" ]]; then set +x; fi
     ;;
@@ -66,8 +66,9 @@ esac
 
 banner "Storage Directory Structure"
 echo "Setting up direct mount directory structure for services..."
-echo "Note: This step requires sudo permissions to create directories in /Volumes/"
-sudo scripts/storage/setup_direct_mounts.sh
+# As your user, not root: folders made as root would be root-owned, and the
+# script creates nothing on a volume that isn't mounted (it never needs sudo).
+scripts/storage/setup_direct_mounts.sh
 
 banner "Immich"
 if [[ ! -f services/immich/.env ]]; then
@@ -77,7 +78,7 @@ fi
 scripts/services/deploy_containers.sh
 
 banner "Plex (native)"
-if confirm "Install Plex now?"; then 
+if confirm "Install Plex now?"; then
     scripts/services/install_plex.sh
     if [[ -f scripts/services/configure_plex_direct.sh ]]; then
         scripts/services/configure_plex_direct.sh
@@ -85,7 +86,7 @@ if confirm "Install Plex now?"; then
 fi
 
 banner "Jellyfin (native)"
-if confirm "Install Jellyfin now?"; then 
+if confirm "Install Jellyfin now?"; then
     scripts/services/install_jellyfin.sh
     scripts/services/configure_jellyfin.sh
 fi

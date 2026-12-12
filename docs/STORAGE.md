@@ -10,23 +10,27 @@ Comprehensive guide for managing storage arrays, expansion, backups, and optimiz
 |------|---------|------------|-------------|------------|---------|
 | **🚀 Faststore** | Photos/high-speed | NVMe RAID | `/Volumes/faststore` | `faststore` | ✅ **Active** |
 | **💾 Warmstore** | Media/good-speed | SSD RAID | `/Volumes/warmstore` | `warmstore` | ✅ **Active** |
-| **🗄️ Coldstore** | Archive/capacity | HDD RAID | `/Volumes/Archive` | `coldstore` | 🟡 *Placeholder directory* |
+| **🗄️ Coldstore** | Archive/capacity | HDD RAID | `/Volumes/coldstore` | `coldstore` | ⚪ Not attached |
 
 ### Current Direct Mount Configuration
 
 **Mount Structure** (no symlinks, direct access):
 ```bash
-/Volumes/faststore/          # NVMe RAID array for photos
-├── photos/                  # Immich photo storage
-├── import/                  # Photo import staging
-└── backup/                  # Photo backups
+/Volumes/faststore/          # NVMe RAID array (case-sensitive APFS)
+├── immich/                  # Immich: library, upload, thumbs, encoded-video, database (0700), backups
+├── plex/                    # Plex metadata, transcoding
+├── jellyfin/                # Jellyfin config
+└── takeout-downloads/       # Google Takeout zips
 
 /Volumes/warmstore/          # SSD RAID array for media (2.0TB)
 ├── movies/                  # 10 folders, ~320GB (Plex Movies)
 ├── tv-shows/               # 25 folders, ~554GB (Plex TV Shows)
-└── music/                  # Plex music library
+├── collections/
+├── music/                  # Plex music library
+├── staging/{movies,tv-shows,collections,failed}/   # the media watcher's inbox
+└── logs/{media-watcher,takeout}/
 
-/Volumes/Archive/            # Archive directory (placeholder)
+/Volumes/coldstore/          # HDD RAID array (not attached yet)
 ```
 
 **Direct Access Benefits**:
@@ -34,6 +38,18 @@ Comprehensive guide for managing storage arrays, expansion, backups, and optimiz
 - **Better mobile app compatibility** - Immich mobile app works properly
 - **Improved performance** - eliminates symlink overhead
 - **Simplified permissions** - no symlink permission issues
+
+### Where the layout comes from
+
+Tier mount points and the media layout live in the manifest, `config/homelab.yaml`. `scripts/storage/setup_direct_mounts.sh` (run at login by `io.homelab.storage`) creates missing folders on mounted tiers only; it never creates a mount point and never changes existing files' owner or mode (D22).
+
+### Renaming coldstore (from `Archive`)
+
+The HDD volume was once named `Archive`. Since 2026-11-26 the tier is `coldstore`, mounted at `/Volumes/coldstore`, as `create_hdd_raid.sh` names it. A disk still named `Archive` mounts under that name, not at `/Volumes/coldstore`, so rename it once it's attached. Renaming keeps the data:
+
+```bash
+diskutil rename Archive coldstore
+```
 
 ### RAID Configurations
 - **2 disks**: Mirror (RAID1) - 50% capacity, 1-disk fault tolerance
@@ -81,19 +97,19 @@ export SSD_DISKS="disk4 disk5 disk6 disk7"    # 4-disk RAID10
 **Automated approach**:
 ```bash
 # Create and format all configured arrays
-./scripts/09_rebuild_storage.sh warmstore faststore coldstore
-./scripts/12_format_and_mount_raids.sh
+./scripts/storage/rebuild_storage.sh warmstore faststore coldstore
+./scripts/storage/format_and_mount.sh
 ```
 
 **Step-by-step approach**:
 ```bash
 # Create individual arrays
-./scripts/10_create_raid10_ssd.sh       # SSD warmstore
-./scripts/11_create_raid10_nvme.sh      # NVMe faststore
-./scripts/13_create_raid_coldstore.sh   # HDD coldstore
+./scripts/storage/create_ssd_raid.sh       # SSD warmstore
+./scripts/storage/create_nvme_raid.sh      # NVMe faststore
+./scripts/storage/create_hdd_raid.sh   # HDD coldstore
 
 # Format and mount
-./scripts/12_format_and_mount_raids.sh
+./scripts/storage/format_and_mount.sh
 ```
 
 ---
@@ -129,8 +145,8 @@ export SSD_DISKS="disk4 disk5 disk6 disk7"  # Add new disks
 **3. Rebuild array**:
 ```bash
 # This destroys the existing 2-disk array
-./scripts/09_rebuild_storage.sh warmstore
-./scripts/12_format_and_mount_raids.sh
+./scripts/storage/rebuild_storage.sh warmstore
+./scripts/storage/format_and_mount.sh
 ```
 
 **4. Restore data**:
@@ -154,8 +170,8 @@ export RAID_I_UNDERSTAND_DATA_LOSS=1
 export COLD_DISKS="disk8 disk9"
 
 # Create new array (doesn't affect existing)
-./scripts/13_create_raid_coldstore.sh
-./scripts/12_format_and_mount_raids.sh
+./scripts/storage/create_hdd_raid.sh
+./scripts/storage/format_and_mount.sh
 ```
 
 ---
@@ -312,13 +328,42 @@ diskutil appleRAID list
 # Look for "Degraded" status or missing members
 ```
 
-**Replace failed disk**:
-```bash
-# Note: This is a simplified example
-# 1. Identify replacement disk
-# 2. Add to array (if supported)
-# 3. Or rebuild entire array with backup/restore
-```
+**Rebuild a mirror onto a disk** (a person does this, never a tool). This is how
+warmstore's rebuild was started on 2026-12-08, after `DISK01` dropped out (D21,
+D33). Give each disk its own enclosure first: in a shared dual-bay dock the
+rebuild took the whole set offline at 34% (below).
+
+1. **Copy the data off first.** The rebuild reads the one good disk end to end.
+   If that disk fails partway through, the copy is all there is. Check the
+   copy: the same file count and bytes, and a second `rsync` pass with nothing
+   left to send.
+2. **Stop what reads the tier** (for warmstore, Plex and Jellyfin), so the
+   rebuild is the only thing reading the disks:
+   `scripts/services/stop_native_app.sh plex`.
+3. **Check the disk you'll add.** Use `diskutil info diskN | grep -E "Media Name|Block Size"`:
+   it must be the disk you mean, and it must show the same block size as its
+   twin (512 bytes; D21 shows an enclosure presenting 4096). `diskutil
+   appleRAID list` should show the good member Online.
+4. **Add it:** `diskutil appleRAID repairMirror <set-UUID> diskN`, with the
+   whole disk. diskutil repartitions it as a new member. The set goes offline
+   and unmounts for about 20 seconds, then mounts again Degraded, with the new
+   member at `0% (Rebuilding)`. The manual says to remove the old, failed
+   member afterwards with `diskutil appleRAID remove <member-UUID> <set-UUID>`.
+   On 2026-12-08 diskutil dropped it by itself.
+5. **Leave it alone until both members are Online.** The rebuild copies the
+   whole disk, not just the space in use. Through warmstore's USB dock it ran
+   at about 1% every 21 minutes, roughly 36 hours for 2 TB. The MCP tools
+   refuse `library_scan` while it runs, and warn about starting Plex or
+   Jellyfin.
+
+**If the enclosure drops mid-rebuild.** On 2026-12-09, 12 h 47 min into
+warmstore's rebuild, a write to the new member timed out and the dock's bridge
+went off the bus ("hardware connection lost" in `log show`). The set ended and
+both disks disappeared. The disk being rebuilt holds nothing usable; the good
+disk was only read. Expect the rebuild to start again from 0% when both disks
+come back. Don't reconnect them together in the same enclosure: bring the good
+disk back alone, check the set mounts Degraded with it Online, and rebuild once
+the disks have an enclosure each.
 
 ### Performance Issues
 
@@ -414,7 +459,7 @@ rsync -av --progress /Volumes/faststore/ /Volumes/Backup/PhotoBackup_Q$(date +%q
 /Volumes/faststore/          # Current photos (NVMe)
 /Volumes/warmstore/Current/   # Recently added media (SSD)
 /Volumes/warmstore/Archive/   # Older media (consider moving to coldstore)
-/Volumes/Archive/         # Long-term storage (HDD)
+/Volumes/coldstore/         # Long-term storage (HDD)
 ```
 
 ### Capacity Planning
@@ -458,7 +503,7 @@ export COLD_RAID_NAME="archive_depot"
 # Custom mount points
 export MEDIA_MOUNT="/Volumes/warmstoreServer"
 export PHOTOS_MOUNT="/Volumes/PhotoVault"
-export ARCHIVE_MOUNT="/Volumes/ArchiveDepot"
+export ARCHIVE_MOUNT="/Volumes/coldstoreDepot"
 ```
 
 ### Pre-cleaning Disks
@@ -469,8 +514,8 @@ export CLEAN_BEFORE_RAID=1
 export RAID_I_UNDERSTAND_DATA_LOSS=1
 
 # This will completely wipe and repartition disks
-./scripts/09_preclean_disks_for_raid.sh
-./scripts/09_rebuild_storage.sh warmstore
+./scripts/storage/preclean_disks.sh
+./scripts/storage/rebuild_storage.sh warmstore
 ```
 
 ### External Drive Integration
@@ -480,10 +525,9 @@ export RAID_I_UNDERSTAND_DATA_LOSS=1
 # Use external drive as coldstore without RAID
 export COLD_DISKS=""  # Empty to skip RAID creation
 
-# Mount external drive manually
-sudo diskutil mount /dev/disk6s1
-sudo mkdir -p /Volumes/Archive
-sudo mount_apfs /dev/disk6s1 /Volumes/Archive
+# Mount it: diskutil mounts a volume at /Volumes/<its name>, so name it coldstore
+diskutil rename /dev/disk6s1 coldstore   # only if it has another name; keeps the data
+diskutil mount /dev/disk6s1
 ```
 
 ---
