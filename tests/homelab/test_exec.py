@@ -393,6 +393,28 @@ def gui501(monkeypatch):
         (["bash", str(SCRIPTS / "services" / "deploy_containers.sh")], False),
         (["python", "-m", "homelab", "bundle", "--since", "24h"], True),
         (["python", "-m", "homelab", "bundle", "--since", "24h; id"], False),
+        (["python", "-m", "homelab", "media-enrich", "--scope", "backfill"], True),
+        (
+            ["python", "-m", "homelab", "media-enrich", "--scope", "new_since"]
+            + ["--since", "7d"],
+            True,
+        ),
+        (
+            ["python", "-m", "homelab", "media-enrich", "--scope", "item"]
+            + ["--item", "p101"],
+            True,
+        ),
+        (
+            ["python", "-m", "homelab", "media-enrich", "--scope", "item"]
+            + ["--item", "p1; rm -rf /"],
+            False,
+        ),
+        (
+            ["python", "-m", "homelab", "media-enrich", "--scope", "backfill"]
+            + ["--since", "7d"],
+            False,
+        ),
+        (["python", "-m", "homelab", "media-enrich", "--scope", "everything"], False),
     ],
 )
 def test_actions_are_allowed_only_with_the_manifests_arguments(gui501, argv, allowed):

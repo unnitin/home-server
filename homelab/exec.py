@@ -436,11 +436,26 @@ def _osascript(args: Sequence[str]) -> bool:
 
 
 def _python(args: Sequence[str]) -> bool:
-    """Only this package's own commands: a job's supervisor, the log bundle."""
+    """Only this package's own commands: a job's supervisor, the log bundle,
+    media_enrich's run."""
     if len(args) == 4 and tuple(args[:3]) == ("-m", "homelab", "job-run"):
         return JOB_ID.match(args[3]) is not None
     if len(args) == 5 and tuple(args[:4]) == ("-m", "homelab", "bundle", "--since"):
         return re.fullmatch(r"\d{1,4}[mhd]", args[4]) is not None
+    if tuple(args[:5]) == ("-m", "homelab", "media-enrich", "--scope", "backfill"):
+        return len(args) == 5
+    if tuple(args[:5]) == ("-m", "homelab", "media-enrich", "--scope", "new_since"):
+        return (
+            len(args) == 7
+            and args[5] == "--since"
+            and re.fullmatch(r"\d{1,4}[hd]", args[6]) is not None
+        )
+    if tuple(args[:5]) == ("-m", "homelab", "media-enrich", "--scope", "item"):
+        return (
+            len(args) == 7
+            and args[5] == "--item"
+            and re.fullmatch(r"[pj][A-Za-z0-9-]{1,64}", args[6]) is not None
+        )
     return False
 
 

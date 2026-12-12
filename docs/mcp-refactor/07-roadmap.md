@@ -353,6 +353,13 @@ Depends on Phase 2 (adapters), Phase 3 (jobs, scopes) and Phase 5 (approvals). T
   - `media_unlabel` takes one off. That's a plan, except for an access label, since removing access needs none.
   - Access labels are in the manifest (`media.access_labels`; `Toddler`: films rated G, shows TV-Y, never Horror, Thriller, Crime, War or Mystery). The server checks them on both servers. An item either server reports as unrated, otherwise rated or in an excluded genre is refused outright, before any plan, so no approval can let it through. Adding one is always a plan. It shows the parent the rating, genres, runtime and summary.
   - Plex labels are sent as the item's whole list, locked (as python-plexapi does). Jellyfin tags go through the item's whole record, which the rehearsal VM showed changes nothing else. Each change is kept in `media_changes`.
+- Built: `media_enrich` (T1, a job: `homelab/domains/movie_enrich.py`, `python -m homelab media-enrich`). No model runs.
+  - Each movie in scope (one item, those added within `since`, or a backfill of all) is checked against its folder's `Title (Year)` and any `{tmdb-N}`.
+  - A movie matched on every server to one id that agrees with its folder is fine.
+  - A movie unmatched everywhere, with exactly one candidate that fits the folder and is offered by every server it's on, gets the T1 fix.
+  - Everything else is listed for review with the reason: the servers disagree, a match contradicts its folder, no candidate or several fit, or it's matched already on one server. Nothing is re-matched without a plan.
+  - It runs one movie at a time (D33), under the `media` lock, and is refused while the media tier's mirror rebuilds (except for a single item).
+  - Saved movie rules (labels from ratings or genres) don't exist yet. When they do, they apply to the movies found fine.
 - Waiting on you: the API keys. None are set on the mini (`homelab secrets list`), so curation can't run there yet. Immich needs a key (08 asks for a restricted one: read, view, album create, album add/remove, tags, asset update; no delete, share, user or admin). Plex and Jellyfin need theirs for the movie half, whose API shapes (Plex's match candidates in particular) are checked read-only before any movie writes are built.
 
 **Acceptance:**

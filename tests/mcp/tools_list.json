@@ -1012,6 +1012,48 @@
     "read_only": true
   },
   {
+    "name": "media_enrich",
+    "input": {
+      "properties": {
+        "scope": {
+          "default": "new_since",
+          "enum": [
+            "item",
+            "new_since",
+            "backfill"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "since": {
+          "default": "7d",
+          "title": "Since",
+          "type": "string"
+        },
+        "item": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Item"
+        },
+        "dry_run": {
+          "default": true,
+          "title": "Dry Run",
+          "type": "boolean"
+        }
+      },
+      "title": "media_enrichArguments",
+      "type": "object"
+    },
+    "read_only": false
+  },
+  {
     "name": "media_fix_match",
     "input": {
       "properties": {
