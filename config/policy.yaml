@@ -27,7 +27,7 @@ scopes:
   curator:                                                      # docs/mcp-refactor/08
     tiers: [T0, T1, T2]
     only: [photos_albums, photos_album_profile, photos_unsorted, media_items, media_match_candidates,
-           media_fix_match, memory_recall, job_status,
+           media_fix_match, media_label, media_unlabel, memory_recall, job_status,
            curation_rule_test, photos_propose, review_apply, curation_changes, curation_undo,
            curation_rules, curation_rule_save, photos_album_add, photos_suggest_albums,
            plan_status, plan_execute]
@@ -207,6 +207,8 @@ tools:
   photos_album_add: T1       # a plan for a shared album or more than 20 photos
   photos_suggest_albums: T1  # private Review: New … albums only
   media_fix_match: T1        # a plan when the movie is matched already
+  media_label: T1            # a plan for an access label or more than 20 movies
+  media_unlabel: T1          # a plan, except taking an access label off
   photos_backup_db: { tier: T1, lock: immich-db }
   tailscale_serve_reconcile: { tier: T1, lock: serve }
   storage_ensure_layout: { tier: T1, lock: storage }

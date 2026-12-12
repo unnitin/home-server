@@ -134,7 +134,7 @@ photos:                                  # per Immich user
 movies:                                  # household-wide: both servers share the libraries
   labels:
     "Family movie night": { when: { rating_max: PG-13, genres_any: [Family, Comedy, Adventure] } }
-    # Toddler isn't a rule. It's defined in homelab.yaml (curation.media.access_labels)
+    # Toddler isn't a rule. It's defined in homelab.yaml (media.access_labels)
     # and can only be proposed, never auto-applied.
 ```
 
@@ -146,7 +146,7 @@ movies:                                  # household-wide: both servers share th
 - **Plex and Jellyfin tokens can't be narrowed** this way, so the adapters implement only the endpoints the tools need: listing, match search, apply match, field edits, labels, collections and refresh. There's no generic "call the Plex or Jellyfin API" tool, and a test asserts the endpoint allowlist. The Plex adapter builds on python-plexapi.
 - **Shared albums:** any addition becomes a plan that needs approval.
 - **Caps:** at most 20 photos per direct add and 200 per album per night through auto-apply. Only one curation job runs per album or library at a time.
-- **Access-gating fields:** adding an allow-list label (`curation.media.access_labels`) or changing a content rating always needs approval. The server refuses an access label outright on items that don't meet its rules, so approval can't override them.
+- **Access-gating fields:** adding an allow-list label (`media.access_labels` in `config/homelab.yaml`) or changing a content rating always needs approval. The server refuses an access label outright on items that don't meet its rules, so approval can't override them.
 - **Facts come from providers:** `media_fix_match` accepts only IDs the server returned as candidates for that item within the last hour. Title, year and summary are writable only on items no provider matched.
 - **Untrusted text is data:** release names, TMDB overviews (anyone can edit TMDB), EXIF descriptions, album names from other Immich users, and text a vision model reads in a photo. None of it can widen what a tool is allowed to do.
 

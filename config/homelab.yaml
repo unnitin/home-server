@@ -128,6 +128,15 @@ media:
     movies:      { dir: movies,      staging: movies }
     tv:          { dir: tv-shows,    staging: tv-shows }
     collections: { dir: collections, staging: collections }
+  # Allow-list labels (docs/mcp-refactor/08, docs/PARENTAL-CONTROLS.md): a
+  # profile sees only items carrying one. Adding one always needs a person's
+  # approval, and the server refuses it outright on an item outside these
+  # rules, rated or not, so no approval can let one through.
+  access_labels:
+    Toddler:
+      movie_ratings: [G]
+      show_ratings: [TV-Y]
+      excluded_genres: [Horror, Thriller, Crime, War, Mystery]
 
 photos:
   tier: faststore

@@ -219,3 +219,68 @@ def apply_match(
 
 def movie_section(c: Optional[Client] = None) -> Optional[Section]:
     return next((s for s in sections(c, counts=False) if s.type == "movie"), None)
+
+
+# --- labels and collections (08), the way python-plexapi edits them ---------------
+
+TAG_FIELDS = ("label", "collection")
+
+
+@dataclass(frozen=True)
+class Details:
+    """What an access label's rules and its approval need to see."""
+
+    rating: Optional[str]  # contentRating: "G", "PG-13" … or None (unrated)
+    genres: tuple[str, ...]
+    labels: tuple[str, ...]
+    collections: tuple[str, ...]
+    minutes: Optional[int]
+    summary: str
+
+
+def details(key: str, c: Optional[Client] = None) -> Optional[Details]:
+    mc = (c or client()).get(f"/library/metadata/{_key(key)}")
+    found = mc.get("MediaContainer", {}).get("Metadata", [])
+    if not found:
+        return None
+    m = found[0]
+
+    def tags(field: str) -> tuple[str, ...]:
+        return tuple(t.get("tag", "") for t in m.get(field, []))
+
+    duration = m.get("duration")
+    return Details(
+        rating=m.get("contentRating") or None,
+        genres=tags("Genre"),
+        labels=tags("Label"),
+        collections=tags("Collection"),
+        minutes=round(duration / 60000) if duration else None,
+        summary=m.get("summary", ""),
+    )
+
+
+def _edit(key: str, params: dict[str, Any], c: Optional[Client]) -> int:
+    c = c or client()
+    section = movie_section(c)
+    if section is None:
+        raise ValueError("Plex has no movie library")
+    query = urlencode({"type": 1, "id": _key(key), **params})
+    return c.act("PUT", f"/library/sections/{section.key}/all?{query}")
+
+
+def set_tags(key: str, field: str, names: list[str], c: Optional[Client] = None) -> int:
+    """The item's whole list for `field` (label or collection), locked so a
+    metadata refresh keeps it. Send what it has plus what's added."""
+    if field not in TAG_FIELDS:
+        raise ValueError(f"not a tag field: {field!r}")
+    params: dict[str, Any] = {f"{field}[{i}].tag.tag": n for i, n in enumerate(names)}
+    params[f"{field}.locked"] = 1
+    return _edit(key, params, c)
+
+
+def remove_tags(
+    key: str, field: str, names: list[str], c: Optional[Client] = None
+) -> int:
+    if field not in TAG_FIELDS:
+        raise ValueError(f"not a tag field: {field!r}")
+    return _edit(key, {f"{field}[].tag.tag-": ",".join(names)}, c)

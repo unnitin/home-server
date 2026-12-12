@@ -1077,6 +1077,45 @@
     "read_only": true
   },
   {
+    "name": "media_label",
+    "input": {
+      "properties": {
+        "items": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "kind": {
+          "default": "label",
+          "enum": [
+            "label",
+            "collection"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "dry_run": {
+          "default": true,
+          "title": "Dry Run",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "items",
+        "label"
+      ],
+      "title": "media_labelArguments",
+      "type": "object"
+    },
+    "read_only": false
+  },
+  {
     "name": "media_library_stats",
     "input": {
       "properties": {},
@@ -1218,6 +1257,45 @@
       "type": "object"
     },
     "read_only": true
+  },
+  {
+    "name": "media_unlabel",
+    "input": {
+      "properties": {
+        "items": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "kind": {
+          "default": "label",
+          "enum": [
+            "label",
+            "collection"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "dry_run": {
+          "default": true,
+          "title": "Dry Run",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "items",
+        "label"
+      ],
+      "title": "media_unlabelArguments",
+      "type": "object"
+    },
+    "read_only": false
   },
   {
     "name": "memory_forget",

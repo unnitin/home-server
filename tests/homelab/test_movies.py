@@ -35,6 +35,11 @@ JELLYFIN = {
     "/Items/RemoteSearch/Movie",  # Identify's search
     "/Items/RemoteSearch/Apply/{}",  # Identify's apply
     "/Library/Refresh",  # library_scan
+    "/Users",  # finds an administrator, whose view of an item is read
+    "/Users/{}/Items/{}",  # an item's whole record, read before its tags change
+    "/Items/{}",  # writes that record back, its Tags changed only (POST)
+    "/Collections",  # makes a collection
+    "/Collections/{}/Items",  # adds to or takes out of one
 }
 
 
@@ -468,3 +473,207 @@ def test_jellyfin_identify_search_and_apply_requests(wire):
     assert apply["body"] == found[0]  # the result exactly as the search returned it
     with pytest.raises(ValueError):
         jellyfin_api.apply_remote("../Users", found[0])
+
+
+# --- media_label and media_unlabel ---------------------------------------------------
+
+from homelab.domains import movie_labels  # noqa: E402
+
+
+@dataclass
+class Meta:
+    rating: Optional[str] = "PG-13"
+    genres: tuple = ("Science Fiction",)
+    plex_rating: Optional[str] = None  # when Plex says otherwise
+    labels: list = field(default_factory=list)  # Plex labels
+    collections: list = field(default_factory=list)  # Plex collections
+    tags: list = field(default_factory=list)  # Jellyfin tags
+
+
+@pytest.fixture
+def shelf(servers, monkeypatch):
+    meta = {k: Meta() for k in servers.films}
+    meta["203"].labels = ["Family movie night"]
+    meta["203"].tags = ["Family movie night"]
+    boxes: dict[str, set] = {}  # Jellyfin collections: name -> plex keys
+    wrote: list[tuple] = []
+
+    def pdetails(key, c=None):
+        m = meta[key]
+        return plex_api.Details(
+            m.plex_rating or m.rating,
+            m.genres,
+            tuple(m.labels),
+            tuple(m.collections),
+            96,
+            "A summary.",
+        )
+
+    def jdetails(jid, c=None):
+        m = meta[jid[3:]]
+        return jellyfin_api.Details(m.rating, m.genres, tuple(m.tags), 96, "A summary.")
+
+    def pset(key, kind, names, c=None):
+        wrote.append(("plex", kind, key, tuple(names)))
+        setattr(meta[key], "labels" if kind == "label" else "collections", list(names))
+        return 200
+
+    def premove(key, kind, names, c=None):
+        wrote.append(("plex-remove", kind, key, tuple(names)))
+        attr = "labels" if kind == "label" else "collections"
+        setattr(
+            meta[key], attr, [n for n in getattr(meta[key], attr) if n not in names]
+        )
+        return 200
+
+    def jset(jid, tags, c=None):
+        wrote.append(("jellyfin", "tags", jid[3:], tuple(tags)))
+        meta[jid[3:]].tags = list(tags)
+        return 204
+
+    def jadd(name, ids, c=None):
+        boxes.setdefault(name, set()).update(i[3:] for i in ids)
+        wrote.append(("jellyfin", "collection", name, tuple(sorted(ids))))
+        return "box-1"
+
+    def jremove(name, ids, c=None):
+        boxes.get(name, set()).difference_update(i[3:] for i in ids)
+        return "box-1"
+
+    monkeypatch.setattr(plex_api, "details", pdetails)
+    monkeypatch.setattr(jellyfin_api, "details", jdetails)
+    monkeypatch.setattr(plex_api, "set_tags", pset)
+    monkeypatch.setattr(plex_api, "remove_tags", premove)
+    monkeypatch.setattr(jellyfin_api, "set_tags", jset)
+    monkeypatch.setattr(jellyfin_api, "add_to_collection", jadd)
+    monkeypatch.setattr(jellyfin_api, "remove_from_collection", jremove)
+    return type("Shelf", (), {"meta": meta, "boxes": boxes, "wrote": wrote})()
+
+
+def label(items, name, **kw):
+    return tools.call("media_label", items=items, label=name, **kw)
+
+
+def test_a_label_goes_on_both_servers_keeping_the_others(shelf):
+    dry = label(["p201", "p203"], "Sci-fi night")
+    assert dry["data"]["dry_run"] is True and not shelf.wrote
+    r = label(["p201", "p203"], "Sci-fi night", dry_run=False)
+    assert r["status"] == "ok", r
+    assert shelf.meta["203"].labels == ["Family movie night", "Sci-fi night"]
+    assert shelf.meta["203"].tags == ["Family movie night", "Sci-fi night"]
+    assert shelf.meta["201"].labels == ["Sci-fi night"]
+    assert r["data"]["change"].startswith("m-")
+    again = label(["p201", "p203"], "Sci-fi night", dry_run=False)
+    assert "already carry it" in again["summary"]
+
+
+def test_a_collection_goes_on_both_servers(shelf):
+    r = label(["p201", "p203"], "Dune and friends", kind="collection", dry_run=False)
+    assert r["status"] == "ok", r
+    assert shelf.meta["201"].collections == ["Dune and friends"]
+    assert shelf.boxes["Dune and friends"] == {"201", "203"}
+
+
+def test_an_access_label_is_always_a_plan_showing_what_a_parent_judges(shelf):
+    shelf.meta["203"].rating = "G"
+    shelf.meta["203"].genres = ("Animation", "Family")
+    r = label(["p203"], "toddler", dry_run=False)
+    assert r["status"] == "approval_required", r
+    plan = r["data"]["plan"]
+    assert plan["summary"] == "Add label 'Toddler' on 1 movie"
+    assert "rated G, Animation, Family, 96 min" in plan["steps"][0]
+    assert "will show this movie" in plan["effects"][0]
+    assert not shelf.wrote
+    done = approve(r)
+    assert done["status"] == "ok", done
+    assert "Toddler" in shelf.meta["203"].labels and "Toddler" in shelf.meta["203"].tags
+
+
+@pytest.mark.parametrize(
+    "rating, genres, plex_rating, why",
+    [
+        ("PG", ("Family",), None, "rated PG"),
+        (None, ("Family",), None, "unrated"),
+        ("G", ("Animation", "Horror"), None, "genre Horror"),
+        ("G", ("Family",), "PG", "Plex: rated PG"),  # both servers must agree
+    ],
+)
+def test_an_access_label_is_refused_outright_outside_its_rules(
+    shelf, rating, genres, plex_rating, why
+):
+    m = shelf.meta["203"]
+    m.rating, m.genres, m.plex_rating = rating, genres, plex_rating
+    for dry in (True, False):
+        r = label(["p203"], "Toddler", dry_run=dry)
+        assert r["data"]["refused"] and why in r["summary"], r
+        assert r["status"] != "approval_required"  # no plan to approve at all
+    assert not shelf.wrote
+
+
+def test_an_access_label_is_never_a_collection(shelf):
+    shelf.meta["203"].rating = "G"
+    r = label(["p203"], "Toddler", kind="collection", dry_run=False)
+    assert r["data"]["refused"] and "never a collection" in r["summary"]
+
+
+def test_taking_an_access_label_off_needs_no_approval(shelf):
+    shelf.meta["203"].labels.append("Toddler")
+    shelf.meta["203"].tags.append("Toddler")
+    r = tools.call("media_unlabel", items=["p203"], label="Toddler", dry_run=False)
+    assert r["status"] == "ok", r
+    assert "Toddler" not in shelf.meta["203"].labels
+    assert "Toddler" not in shelf.meta["203"].tags
+
+
+def test_taking_any_other_label_off_is_a_plan(shelf):
+    r = tools.call(
+        "media_unlabel", items=["p203"], label="Family movie night", dry_run=False
+    )
+    assert r["status"] == "approval_required" and not shelf.wrote
+    assert approve(r)["status"] == "ok"
+    assert shelf.meta["203"].labels == [] and shelf.meta["203"].tags == []
+
+
+def test_many_movies_at_once_is_a_plan(shelf, monkeypatch):
+    monkeypatch.setattr(movie_labels, "DIRECT_MAX", 1)
+    r = label(["p201", "p203"], "Weekend", dry_run=False)
+    assert r["status"] == "approval_required" and not shelf.wrote
+
+
+@pytest.mark.parametrize("name", ["", "a,b", "x" * 65, "bad\nname"])
+def test_bad_label_names(shelf, name):
+    r = label(["p201"], name, dry_run=False)
+    assert r["data"]["refused"] and not shelf.wrote
+
+
+def test_plex_label_edits_send_the_whole_list_locked(wire):
+    wire.answers["/library/sections"] = {
+        "MediaContainer": {
+            "Directory": [
+                {"key": "1", "type": "movie", "agent": "tv.plex.agents.movie"}
+            ]
+        }
+    }
+    plex_api.set_tags("101", "label", ["Family movie night", "Sci-fi night"])
+    put = wire.sent[-1]
+    assert put["method"] == "PUT" and put["path"] == (
+        "/library/sections/1/all?type=1&id=101"
+        "&label%5B0%5D.tag.tag=Family+movie+night"
+        "&label%5B1%5D.tag.tag=Sci-fi+night&label.locked=1"
+    )
+    plex_api.remove_tags("101", "collection", ["Weekend"])
+    assert wire.sent[-1]["path"] == (
+        "/library/sections/1/all?type=1&id=101&collection%5B%5D.tag.tag-=Weekend"
+    )
+    with pytest.raises(ValueError):
+        plex_api.set_tags("101", "contentRating", ["G"])
+
+
+def test_jellyfin_tags_change_only_the_tags(wire):
+    wire.answers["/Users"] = [{"Id": "admin1", "Policy": {"IsAdministrator": True}}]
+    record = {"Id": "abc", "Name": "Arrival", "Tags": ["a"], "OfficialRating": "PG-13"}
+    wire.answers["/Users/admin1/Items/abc"] = record
+    jellyfin_api.set_tags("abc", ["a", "Sci-fi night"])
+    post = wire.sent[-1]
+    assert post["method"] == "POST" and post["path"] == "/Items/abc"
+    assert post["body"] == {**record, "Tags": ["a", "Sci-fi night"]}

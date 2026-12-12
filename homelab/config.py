@@ -235,11 +235,21 @@ class Library(Strict):
         return relative_dir(value)
 
 
+class AccessLabel(Strict):
+    """An allow-list label's rules (08): what an item must be rated, and the
+    genres it must not have, before the label may even be proposed."""
+
+    movie_ratings: list[str]
+    show_ratings: list[str] = []
+    excluded_genres: list[str] = []
+
+
 class Media(Strict):
     tier: str
     staging: str
     failed: str
     libraries: dict[str, Library]
+    access_labels: dict[str, AccessLabel] = {}
 
     @field_validator("staging", "failed")
     @classmethod
