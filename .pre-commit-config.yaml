@@ -37,6 +37,7 @@ repos:
       # Security checks
       - id: detect-private-key
       - id: detect-aws-credentials
+        args: [--allow-missing-credentials]  # it errors on a machine with no AWS keys
 
   # Python code quality (for test files)
   - repo: https://github.com/psf/black

@@ -9,7 +9,10 @@ set -euo pipefail
 #                                                  and restart the landing job
 #
 # Storage is never repaired automatically: nothing is created where a volume
-# should be (D22, D25).
+# should be (D22, D25). Nor is a service started while a tier it depends on
+# (depends_on in the manifest) isn't mounted: Plex without warmstore marks the
+# library unavailable, and Immich's containers would write to an empty folder
+# (D21, D34). The fix printed then is the storage one.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=environment.sh
@@ -102,6 +105,17 @@ echo ""
 
 is_down() { [[ " $DOWN " == *" $1 "* ]]; }
 
+# The tiers in a service's depends_on that aren't mounted, space-separated.
+missing_tiers() {
+    local dep out=""
+    for dep in $(svc_var "$1" DEPENDS_ON); do
+        if [[ " $TIERS_DOWN " == *" $dep "* ]]; then
+            out="$out $dep"
+        fi
+    done
+    printf '%s' "${out# }"
+}
+
 if [[ -n "$TIERS_DOWN" ]]; then
     NEED_RECOVERY=true
     echo "🔧 STORAGE: not mounted:$TIERS_DOWN (no automatic fix, by design):"
@@ -120,26 +134,37 @@ fi
 
 if ! $COLIMA_OK || ! $DOCKER_OK || is_down immich; then
     NEED_RECOVERY=true
-    if $AUTO_RECOVER && ! $COLIMA_OK; then
-        echo "🐳 EXECUTING DOCKER RECOVERY:"
-        echo "  🔄 Starting Colima..."
-        if colima start 2>/dev/null; then
-            echo "  ✅ Colima started; containers with restart: unless-stopped come back with Docker"
-        else
-            echo "  ❌ Colima start failed (manual required): ./scripts/infrastructure/start_docker.sh"
+    held=$(missing_tiers immich)
+    if [[ -n "$held" ]]; then
+        # Colima brings the containers back (restart: unless-stopped), and they
+        # would write to an empty mount-point folder on the internal disk (D22).
+        echo "🐳 IMMICH: waiting for $held (not mounted). Not starting Colima or Immich until it is: see STORAGE above."
+        echo ""
+    else
+        if $AUTO_RECOVER && ! $COLIMA_OK; then
+            echo "🐳 EXECUTING DOCKER RECOVERY:"
+            echo "  🔄 Starting Colima..."
+            if colima start 2>/dev/null; then
+                echo "  ✅ Colima started; containers with restart: unless-stopped come back with Docker"
+            else
+                echo "  ❌ Colima start failed (manual required): ./scripts/infrastructure/start_docker.sh"
+            fi
         fi
+        # Containers are never deployed from here: core/ doesn't call services/.
+        echo "🐳 DOCKER / IMMICH RECOVERY COMMANDS:"
+        echo "  ./scripts/infrastructure/start_docker.sh"
+        echo "  ./scripts/services/deploy_containers.sh    # $(svc_var immich COMPOSE_DIR)"
+        echo ""
     fi
-    # Containers are never deployed from here: core/ doesn't call services/.
-    echo "🐳 DOCKER / IMMICH RECOVERY COMMANDS:"
-    echo "  ./scripts/infrastructure/start_docker.sh"
-    echo "  ./scripts/services/deploy_containers.sh    # $(svc_var immich COMPOSE_DIR)"
-    echo ""
 fi
 
 if is_down plex; then
     NEED_RECOVERY=true
     app=$(svc_var plex APP)
-    if $AUTO_RECOVER; then
+    held=$(missing_tiers plex)
+    if [[ -n "$held" ]]; then
+        echo "🎬 PLEX: waiting for $held (not mounted). Not starting $app until it is: see STORAGE above."
+    elif $AUTO_RECOVER; then
         echo "🎬 EXECUTING PLEX RECOVERY:"
         if open -a "$app" 2>/dev/null; then
             echo "  ✅ $app startup initiated"
@@ -155,8 +180,14 @@ fi
 
 if is_down jellyfin; then
     NEED_RECOVERY=true
-    echo "🎞️  JELLYFIN RECOVERY COMMANDS:"
-    echo "  open -a '$(svc_var jellyfin APP)'"
+    app=$(svc_var jellyfin APP)
+    held=$(missing_tiers jellyfin)
+    if [[ -n "$held" ]]; then
+        echo "🎞️  JELLYFIN: waiting for $held (not mounted). Not starting $app until it is: see STORAGE above."
+    else
+        echo "🎞️  JELLYFIN RECOVERY COMMANDS:"
+        echo "  open -a '$app'"
+    fi
     echo ""
 fi
 

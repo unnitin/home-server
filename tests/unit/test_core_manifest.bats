@@ -133,10 +133,36 @@ all_up() {
 }
 
 @test "health: --auto-recover starts Colima and Plex and restarts the landing job" {
+    mount_tier faststore; mount_tier warmstore
     FAKE_COLIMA=0 run bash "$HEALTH" --auto-recover
     grep -q "colima start" "$CALLS"
     grep -q "open -a Plex Media Server" "$CALLS"
     grep -q "launchctl kickstart -k gui/$(id -u)/io.homelab.landing" "$CALLS"
+}
+
+@test "health: --auto-recover won't start Plex while warmstore isn't mounted (D34)" {
+    mount_tier faststore
+    mkdir -p "$VOL/warmstore"   # a folder, not a volume
+    run bash "$HEALTH" --auto-recover
+    [[ "$output" == *"PLEX: waiting for warmstore (not mounted). Not starting Plex Media Server"* ]] || false
+    [[ "$output" == *"JELLYFIN: waiting for warmstore (not mounted)"* ]] || false
+    [[ "$output" == *"STORAGE: not mounted: warmstore"* ]] || false
+    ! grep -q "^open " "$CALLS" || false
+}
+
+@test "health: --auto-recover won't start Colima while Immich's faststore isn't mounted (D22, D34)" {
+    mount_tier warmstore
+    FAKE_COLIMA=0 run bash "$HEALTH" --auto-recover
+    [[ "$output" == *"IMMICH: waiting for faststore (not mounted). Not starting Colima or Immich"* ]] || false
+    ! grep -q "colima start" "$CALLS" || false
+    [[ "$output" != *"EXECUTING DOCKER RECOVERY"* ]] || false
+}
+
+@test "health: assessment mode prints the storage fix, not open -a, for a service waiting on a tier" {
+    mount_tier faststore
+    run bash "$HEALTH"
+    [[ "$output" == *"PLEX: waiting for warmstore"* ]] || false
+    [[ "$output" != *"open -a 'Plex Media Server'"* ]] || false
 }
 
 @test "health: all up lists the tailnet URLs from the mappings file" {

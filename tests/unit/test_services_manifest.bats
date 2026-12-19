@@ -46,6 +46,8 @@ STUB
 }
 
 mount_faststore() { mkdir -p "$VOL/faststore"; FAKE_MOUNTS="$VOL/faststore"; }
+# Every tier Plex and Jellyfin need: faststore (their data) and warmstore (depends_on)
+mount_tiers() { mkdir -p "$VOL/faststore" "$VOL/warmstore"; FAKE_MOUNTS="$VOL/faststore $VOL/warmstore"; }
 map_plex() { echo '{"Web": {"mini.example.ts.net:32400": {"Handlers": {"/": {"Proxy": "http://localhost:32400"}}}}}' >"$TS_STATE"; }
 
 @test "an app that already answers is left alone" {
@@ -63,8 +65,27 @@ map_plex() { echo '{"Web": {"mini.example.ts.net:32400": {"Handlers": {"/": {"Pr
     ! grep -q "^open" "$CALLS" || false
 }
 
-@test "a slow start is waited for, not abandoned at the first check (D30)" {
+@test "it won't start Plex while a tier in its depends_on isn't mounted (D34)" {
     mount_faststore
+    mkdir -p "$VOL/warmstore"   # a folder, not a volume
+    FAKE_DOWN_CHECKS=-1 run bash "$ROOT/scripts/services/start_plex_safe.sh"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"warmstore is not mounted at $VOL/warmstore: Plex Media Server needs it"* ]] || false
+    ! grep -q "^open" "$CALLS" || false
+}
+
+@test "restart refuses before quitting anything when a depends_on tier isn't mounted (D34)" {
+    mount_faststore
+    printf '#!/usr/bin/env bash\necho "pgrep $*" >> "$CALLS"\n' >"$STUBS/pgrep"
+    chmod +x "$STUBS/pgrep"
+    run bash "$ROOT/scripts/services/restart_native_app.sh" plex
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"warmstore is not mounted: plex needs it"* ]] || false
+    ! grep -q "^pgrep" "$CALLS" || false
+}
+
+@test "a slow start is waited for, not abandoned at the first check (D30)" {
+    mount_tiers
     FAKE_DOWN_CHECKS=3 run bash "$ROOT/scripts/services/start_plex_safe.sh"
     [ "$status" -eq 0 ]
     grep -q "open -a Plex Media Server" "$CALLS"
@@ -72,7 +93,7 @@ map_plex() { echo '{"Web": {"mini.example.ts.net:32400": {"Handlers": {"/": {"Pr
 }
 
 @test "the tailnet mapping is taken down for the start and the manifest's put back" {
-    mount_faststore; map_plex
+    mount_tiers; map_plex
     FAKE_DOWN_CHECKS=2 run bash "$ROOT/scripts/services/start_plex_safe.sh"
     [ "$status" -eq 0 ]
     off=$(grep -n "serve --https=32400 off" "$CALLS" | cut -d: -f1)
@@ -83,21 +104,21 @@ map_plex() { echo '{"Web": {"mini.example.ts.net:32400": {"Handlers": {"/": {"Pr
 }
 
 @test "mappings are put back even when the app never answers" {
-    mount_faststore; map_plex
+    mount_tiers; map_plex
     FAKE_DOWN_CHECKS=-1 run bash "$ROOT/scripts/services/start_plex_safe.sh"
     [ "$status" -eq 1 ]
     [[ "$output" == *"Restoring the tailnet mappings"* && "$output" == *"did not answer"* ]] || false
 }
 
 @test "no mapping on the port: nothing is taken down" {
-    mount_faststore
+    mount_tiers
     FAKE_DOWN_CHECKS=1 run bash "$ROOT/scripts/services/start_jellyfin_safe.sh"
     [ "$status" -eq 0 ]
     ! grep -q "off" "$CALLS" || false
 }
 
 @test "an app's start_timeout in the manifest is how long its start is waited for" {
-    mount_faststore
+    mount_tiers
     unset START_TIMEOUT
     export HOMELAB_SVC_JELLYFIN_START_TIMEOUT=2
     FAKE_DOWN_CHECKS=-1 run bash "$ROOT/scripts/services/start_jellyfin_safe.sh"
@@ -113,7 +134,7 @@ map_plex() { echo '{"Web": {"mini.example.ts.net:32400": {"Handlers": {"/": {"Pr
 }
 
 @test "a missing app is reported" {
-    mount_faststore
+    mount_tiers
     rm -r "$HOMELAB_APPS_DIR/Jellyfin.app"
     FAKE_DOWN_CHECKS=-1 run bash "$ROOT/scripts/services/start_jellyfin_safe.sh"
     [ "$status" -eq 1 ]
@@ -150,7 +171,7 @@ map_plex() { echo '{"Web": {"mini.example.ts.net:32400": {"Handlers": {"/": {"Pr
 }
 
 @test "restart quits the app's processes, then starts it and waits for it" {
-    mount_faststore
+    mount_tiers
     # pgrep: the app has a process for its first two checks, then it's gone
     printf '#!/usr/bin/env bash
 echo "pgrep $*" >> "$CALLS"
