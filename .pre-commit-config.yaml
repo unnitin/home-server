@@ -1,5 +1,10 @@
 # Pre-commit hooks for Mac Mini HomeServer
-# Install with: pip install pre-commit && pre-commit install
+# Install with: uv tool install pre-commit && pre-commit install
+
+# Python hooks run on 3.11, the Python CI and LaunchD use. flake8 6.0 on 3.12
+# reads an f-string format spec (f"{x:<14}") as E231.
+default_language_version:
+  python: python3.11
 
 repos:
   # Shell script validation
@@ -37,6 +42,7 @@ repos:
       # Security checks
       - id: detect-private-key
       - id: detect-aws-credentials
+        args: [--allow-missing-credentials]  # it errors on a machine with no AWS keys
 
   # Python code quality (for test files)
   - repo: https://github.com/psf/black

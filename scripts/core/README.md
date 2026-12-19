@@ -24,7 +24,7 @@ Foundation layer providing system bootstrap, environment setup, and health check
 
 ### **health_check.sh**
 **Purpose**: Health check with recovery guidance: every LaunchD job in the manifest (held jobs shown as held), every tier's mount, and every service's health URL  
-**Usage**: `./scripts/core/health_check.sh [--auto-recover]` (`--auto-recover` starts Colima and Plex and restarts the landing job; storage is never repaired automatically)  
+**Usage**: `./scripts/core/health_check.sh [--auto-recover]` (`--auto-recover` starts Colima and Plex and restarts the landing job; storage is never repaired automatically, and a service whose `depends_on` tier isn't mounted is never started: the storage fix is printed instead, D34)  
 **Dependencies**: `environment.sh` (the manifest)  
 **Used By**: Manual troubleshooting, automated recovery
 

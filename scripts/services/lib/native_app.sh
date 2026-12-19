@@ -6,7 +6,9 @@
 #   start_native_app plex
 #
 # 1. Already answering its health URL: nothing to do.
-# 2. Its data tier (data_tier) must be mounted, by diskutil's account (D22).
+# 2. Its data tier (data_tier), and every tier in its depends_on, must be
+#    mounted, by diskutil's account (D22). Plex started without warmstore marks
+#    the library unavailable (D21, D34); KeepAlive tries again in two minutes.
 # 3. A tailnet mapping on the app's port can stop it binding, so the mapping is
 #    taken down while the app starts, and every mapping in the manifest is put
 #    back afterwards (apply_tailscale_serve.sh), whether or not it started.
@@ -45,7 +47,7 @@ _healthy() {  # _healthy URL EXPECTED_CODE
 }
 
 start_native_app() {
-    local svc="$1" app url expect port tier mount timeout interval waited serve_off=false
+    local svc="$1" app url expect port tier dep mount timeout interval waited serve_off=false
     app=$(_svc "$svc" APP)
     url=$(_svc "$svc" HEALTH_URL)
     expect=$(_svc "$svc" HEALTH_EXPECT)
@@ -73,6 +75,14 @@ start_native_app() {
             return 1
         fi
     fi
+    for dep in $(_svc "$svc" DEPENDS_ON); do
+        [[ " $HOMELAB_TIERS " == *" $dep "* ]] || continue   # a service, not a tier
+        mount=$(homelab_tier_mount "$dep")
+        if ! homelab_is_mounted "$mount"; then
+            echo "❌ $dep is not mounted at $mount: $app needs it. Not starting it." >&2
+            return 1
+        fi
+    done
     if [[ ! -d "$HOMELAB_APPS_DIR/$app.app" ]]; then
         echo "❌ $app.app not found in $HOMELAB_APPS_DIR" >&2
         return 1

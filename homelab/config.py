@@ -463,6 +463,9 @@ def env_items(m: Manifest) -> list[tuple[str, str]]:
             (env_key("svc", name, "launchd"), svc.launchd),
             (env_key("svc", name, "ports"), " ".join(map(str, svc.ports))),
         ]
+        if svc.depends_on:  # tiers and services, as the manifest lists them
+            deps = " ".join(svc.depends_on)
+            items.append((env_key("svc", name, "depends", "on"), deps))
         if svc.health and svc.health.http:
             items += [
                 (env_key("svc", name, "health", "url"), svc.health.http),

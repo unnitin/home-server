@@ -77,7 +77,7 @@ SYSTEM BOOT → USER LOGIN → LaunchAgents Start
 # Check system status:
 ./scripts/core/health_check.sh
 
-# Automatic recovery for any issues:
+# Automatic recovery (never starts a service while a tier it depends on is offline):
 ./scripts/core/health_check.sh --auto-recover
 ```
 

@@ -124,34 +124,10 @@ teardown() {
     [ "$status" -eq 0 ] || fail "wait_for_storage.sh should check for required storage"
 }
 
-@test "health check provides actionable recovery commands" {
-    # Test that health check gives specific recovery instructions
-
-    run bash scripts/core/health_check.sh
-    [ "$status" -eq 0 ]
-
-    # Should provide specific commands for common issues
-    if [[ "$output" =~ "RECOVERY COMMANDS" ]]; then
-        # Should include service-specific recovery
-        [[ "$output" =~ colima\ start|docker|launchctl ]] || fail "Should provide Docker/Colima recovery commands"
-    fi
-}
-
-@test "auto-recovery mode can fix common issues" {
-    # Test automated recovery functionality
-
-    # Verify health check supports auto-recovery flag
-    run bash scripts/core/health_check.sh --help 2>/dev/null || echo "No help available"
-
-    # Should mention auto-recovery in help or output, or script should accept the flag
-    if [[ "$output" =~ "auto.*recover\|--auto-recover" ]]; then
-        echo "✅ Auto-recovery mode detected in help"
-    else
-        # Test if script accepts --auto-recover flag without error
-        run bash scripts/core/health_check.sh --auto-recover 2>/dev/null || true
-        echo "✅ Auto-recovery flag tested"
-    fi
-}
+# health_check.sh's recovery commands and --auto-recover are tested with stubs in
+# tests/unit/test_core_manifest.bats. Never run --auto-recover from here: these
+# tests run on the mini, and on 2026-12-19 one opened Plex while warmstore was
+# offline (D34).
 
 @test "critical scripts handle missing dependencies gracefully" {
     # Test that critical scripts fail gracefully when dependencies are missing
