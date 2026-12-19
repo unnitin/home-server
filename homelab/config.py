@@ -56,9 +56,28 @@ def relative_dir(value: str) -> str:
     return value
 
 
+class Resources(Strict):
+    """Limits for the mini itself (system_resources): swap in use, in GB, and
+    the internal disk's use, in percent. Memory pressure is macOS's verdict."""
+
+    swap_warn_gb: float = Field(4, gt=0)
+    swap_fail_gb: float = Field(10, gt=0)
+    disk_warn_pct: int = Field(85, ge=1, le=100)
+    disk_fail_pct: int = Field(95, ge=1, le=100)
+
+    @model_validator(mode="after")
+    def _ordered(self) -> "Resources":
+        if self.swap_warn_gb >= self.swap_fail_gb:
+            raise ValueError("swap_warn_gb must be below swap_fail_gb")
+        if self.disk_warn_pct >= self.disk_fail_pct:
+            raise ValueError("disk_warn_pct must be below disk_fail_pct")
+        return self
+
+
 class Host(Strict):
     name: str
     repo_root: Literal["auto"] = "auto"
+    resources: Resources = Resources()
 
 
 class Tier(Strict):

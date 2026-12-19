@@ -62,6 +62,23 @@ class Mini:
     smart_fail: set[str] = field(default_factory=set)
     orphans: list[str] = field(default_factory=list)
     unreadable: list[str] = field(default_factory=list)
+    # the mini itself (system_resources and the memory guard)
+    pressure: int = 1  # kern.memorystatus_vm_pressure_level: 1, 2 or 4
+    swap_used_mb: float = 512.0
+    swap_total_mb: float = 3072.0
+    internal_disk_pct: float = 40.0  # the mini's own disk, not a tier
+    procs: list[tuple[int, int, str]] = field(  # pid, rss KB, executable
+        default_factory=lambda: [
+            (
+                812,
+                2_400_000,
+                "/Applications/Plex Media Server.app/Contents/MacOS/"
+                "Plex Media Server",
+            ),
+            (4410, 900_000, "/opt/homebrew/bin/limactl"),
+            (77, 120_000, "/usr/libexec/logd"),
+        ]
+    )
 
     def __post_init__(self):
         disk = 4
@@ -108,6 +125,14 @@ class Mini:
         self._services()
         self._tailscale()
         self._system()
+        from homelab.adapters import system as system_adapter
+
+        pct = self.internal_disk_pct
+        monkeypatch.setattr(  # never this Mac's own disk
+            system_adapter,
+            "internal_disk",
+            lambda path=None: {"used_pct": pct, "free_gb": round((100 - pct) * 5, 1)},
+        )
         usage = {
             M.storage.tiers[n].mount: diskutil.Usage(
                 total=2 * TB, free=int(2 * TB * (1 - t.used_pct / 100))
@@ -367,10 +392,19 @@ class Mini:
         )
         self.cmd(["sw_vers", "-productVersion"], "15.8.2\n")
         # the memory guard (homelab/guard.py): normal pressure, swap barely used
-        self.cmd(["sysctl", "-n", "kern.memorystatus_vm_pressure_level"], "1\n")
+        self.cmd(
+            ["sysctl", "-n", "kern.memorystatus_vm_pressure_level"],
+            f"{self.pressure}\n",
+        )
+        free = self.swap_total_mb - self.swap_used_mb
         self.cmd(
             ["sysctl", "-n", "vm.swapusage"],
-            "total = 3072.00M  used = 512.00M  free = 2560.00M  (encrypted)\n",
+            f"total = {self.swap_total_mb:.2f}M  used = {self.swap_used_mb:.2f}M  "
+            f"free = {free:.2f}M  (encrypted)\n",
+        )
+        self.cmd(
+            ["ps", "-axo", "pid=,rss=,comm="],
+            "".join(f"{pid:>6} {rss:>9} {name}\n" for pid, rss, name in self.procs),
         )
 
 

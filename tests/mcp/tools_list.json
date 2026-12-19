@@ -2282,6 +2282,21 @@
     "read_only": true
   },
   {
+    "name": "system_resources",
+    "input": {
+      "properties": {
+        "verbose": {
+          "default": false,
+          "title": "Verbose",
+          "type": "boolean"
+        }
+      },
+      "title": "system_resourcesArguments",
+      "type": "object"
+    },
+    "read_only": true
+  },
+  {
     "name": "tailscale_serve_reconcile",
     "input": {
       "properties": {

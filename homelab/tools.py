@@ -37,6 +37,7 @@ TOOLS: dict[str, Callable[..., dict[str, Any]]] = {
     "network_check_port": network.check_port,
     "tailscale_status": network.tailscale_status,
     "power_status": system.power_status,
+    "system_resources": system.resources,
     "config_get": system.config_get,
     "media_staging_list": media.staging_list,
     "media_library_stats": media.library_stats,

@@ -40,6 +40,7 @@ def gather() -> dict[str, dict]:
         "services": lambda: services.status("all", True),
         "tailscale": network.tailscale_status,
         "power": system.power_status,
+        "resources": system.resources,  # memory, swap, the internal disk
         "photos": photos.stats,
     }
     with ThreadPoolExecutor(max_workers=len(jobs)) as pool:
@@ -84,6 +85,15 @@ def metrics_of(parts: dict[str, dict]) -> dict[str, float]:
     up = parts["power"]["data"].get("uptime_days")
     if up is not None:
         m["system.uptime_days"] = float(up)
+    res = (parts.get("resources") or {}).get("data") or {}
+    mem, disk = res.get("memory") or {}, res.get("disk") or {}
+    if mem.get("swap_used_gb") is not None:
+        m["system.swap_gb"] = float(mem["swap_used_gb"])
+    level = {"normal": 1.0, "warn": 2.0, "critical": 4.0}.get(mem.get("pressure") or "")
+    if level is not None:
+        m["system.memory_pressure"] = level
+    if disk.get("used_pct") is not None:
+        m["system.disk_used_pct"] = float(disk["used_pct"])
     return m
 
 

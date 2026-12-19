@@ -12,7 +12,7 @@ tailnet address.
 1. `system_overview` first. Fix root causes, not what they explain: a check
    with `cause` names the check behind it (Plex down: warmstore not mounted).
 2. Dig into what it flags: `storage_status`, `service_status`,
-   `tailscale_status`, or `health_check(component=…)` for the raw diagnostics.
+   `tailscale_status`, `system_resources`, or `health_check(component=…)`.
 3. `service_logs` for the service, or `logs_search` when you don't know where.
 4. `memory_recall` with the symptom: has this happened before, and what fixed it?
 5. `incident_list` shows what the 15-minute snapshots noticed;

@@ -171,7 +171,10 @@ def _pmset(args: Sequence[str]) -> bool:
 
 
 def _ps(args: Sequence[str]) -> bool:
-    """ps -o FIELDS -p PID: one process's fields, nothing else."""
+    """ps -o FIELDS -p PID: one process's fields. Or every process's pid, memory
+    and executable name, exactly (system_resources: what's using the memory)."""
+    if list(args) == ["-axo", "pid=,rss=,comm="]:
+        return True
     return (
         len(args) == 4
         and args[0] == "-o"

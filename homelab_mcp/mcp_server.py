@@ -570,6 +570,16 @@ def build_server():
         return await run("power_status")
 
     @observe(
+        "system_resources",
+        "The mini itself: memory pressure, swap in use and the internal disk "
+        "against the manifest's limits, and the processes using the most memory. "
+        "Use when things are slow, a service was killed, or the overview flags "
+        "memory or disk. Returns checks and data.top; no tool quits a process.",
+    )
+    async def system_resources(verbose: bool = False) -> Envelope:
+        return await run("system_resources", verbose=verbose)
+
+    @observe(
         "config_get",
         "The manifest (config/homelab.yaml), or one section: tiers, services, "
         "ports, mappings, media layout. No secrets. Use to look up where or what "

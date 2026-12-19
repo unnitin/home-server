@@ -13,6 +13,9 @@
 host:
   name: mini                 # display name only
   repo_root: auto            # wherever this checkout lives; never a /Users/... literal
+  # The mini itself (system_resources): 16 GB shared by Immich, Plex, Jellyfin and
+  # the local model (09). Memory pressure is macOS's own verdict; these are the rest.
+  resources: { swap_warn_gb: 4, swap_fail_gb: 10, disk_warn_pct: 85, disk_fail_pct: 95 }
 
 storage:
   state_dir: "~/Library/Application Support/homelab"   # internal disk, survives a RAID failure
