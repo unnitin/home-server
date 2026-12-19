@@ -3,6 +3,10 @@
 Built on the domains (adapters, not diagnostics), in parallel. It's the first
 call for any "is everything OK?" question: under 2 KB unless verbose, the
 worst problems first, and a hint toward the tool that digs deeper.
+
+Root causes lead: a service down because a tier it needs isn't mounted carries
+`cause` (the tier's check), and `data.causes` lists each root cause with what
+it takes down and since when, so a reader fixes the tier, not the service.
 """
 
 from __future__ import annotations
@@ -58,6 +62,11 @@ def overview(verbose: bool = False) -> dict:
         },
         "power": {"sleep": res["power"]["data"].get("settings", {}).get("sleep")},
     }
+    roots = R.causes(checks)
+    if roots:  # the messages are in the checks and the summary: ids only here
+        data["causes"] = [
+            {k: r[k] for k in ("id", "affects", "since") if k in r} for r in roots
+        ]
 
     hints = []
     for part, tool in (

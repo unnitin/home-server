@@ -3,8 +3,12 @@
     {"status", "summary", "data", "checks", "hints", "truncated", "job_id"}
 
 - status is the worst check's (ok < warn < error < fail);
-- summary stays under 200 characters and names the worst problems;
-- checks keep only what isn't ok, unless verbose, worst first;
+- summary stays under 200 characters and names the worst problems, root
+  causes first ("warmstore is not mounted → plex, jellyfin down");
+- checks keep only what isn't ok, unless verbose, worst first, and a root
+  cause before the checks it explains;
+- a check another one explains carries `cause`: that check's id. A failing
+  check may carry `since`: when its component's open incident began;
 - everything passes through redact.py;
 - the whole result stays under about 8 KB: checks are dropped from the end,
   then the longest lists in data are shortened, and truncated is set.
@@ -25,10 +29,42 @@ RESULT_MAX_BYTES = 8192
 RANK = {"fail": 0, "error": 1, "warn": 2, "ok": 3}
 
 
-def check(id: str, status: str, message: str, component: str) -> dict[str, str]:
+def check(
+    id: str, status: str, message: str, component: str, cause: Optional[str] = None
+) -> dict[str, str]:
+    """cause: the id of the check that explains this one (plex down because
+    storage.warmstore.mounted failed). Fix that one first."""
     if status not in RANK:
         raise ValueError(f"unknown status {status!r}")
-    return {"id": id, "status": status, "message": message, "component": component}
+    c = {"id": id, "status": status, "message": message, "component": component}
+    if cause:
+        c["cause"] = cause
+    return c
+
+
+def _order(c: dict[str, str]) -> tuple[int, bool]:
+    """Worst first; within a status, root causes before what they explain."""
+    return RANK[c["status"]], "cause" in c
+
+
+def causes(checks: list[dict[str, str]]) -> list[dict[str, Any]]:
+    """The failing checks that explain others, with the components they explain:
+    [{"id", "message", "since"?, "affects": [component, ...]}], in check order."""
+    by_id = {c["id"]: c for c in checks}
+    out: dict[str, dict[str, Any]] = {}
+    for c in sorted(checks, key=_order):
+        root = by_id.get(c.get("cause", ""))
+        if not root or c["status"] not in ("fail", "error"):
+            continue
+        entry = out.setdefault(
+            root["id"],
+            {"id": root["id"], "message": root["message"], "affects": []},
+        )
+        if root.get("since"):
+            entry["since"] = root["since"]
+        if c["component"] not in entry["affects"]:
+            entry["affects"].append(c["component"])
+    return list(out.values())
 
 
 def worst(statuses: Iterable[str], default: str = "ok") -> str:
@@ -52,7 +88,14 @@ def summarize(checks: list[dict[str, str]], ok_text: str) -> str:
         head = f"{len(failing)} failing" + (
             f", {len(warning)} warnings" if warning else ""
         )
-        detail = "; ".join(c["message"] for c in failing[:2])
+        # A root cause with what it explains, then failures nothing explains
+        parts, covered = [], set()
+        for root in causes(checks):
+            parts.append(f"{root['message']} → {', '.join(root['affects'])} down")
+            covered.add(root["id"])
+        covered |= {c["id"] for c in failing if c.get("cause") in covered}
+        parts += [c["message"] for c in failing if c["id"] not in covered]
+        detail = "; ".join(parts[:2])
     elif warning:
         head = f"{len(warning)} warning" + ("s" if len(warning) > 1 else "")
         detail = "; ".join(c["message"] for c in warning[:2])
@@ -72,7 +115,7 @@ def make(
     max_checks: Optional[int] = None,
     status: Optional[str] = None,
 ) -> dict[str, Any]:
-    ordered = sorted(checks, key=lambda c: RANK[c["status"]])
+    ordered = sorted(checks, key=_order)
     shown = ordered if verbose else [c for c in ordered if c["status"] != "ok"]
     truncated = False
     hints = list(hints)

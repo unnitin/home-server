@@ -7,6 +7,7 @@ nothing here touches the system itself.
 
 from __future__ import annotations
 
+import sqlite3
 from typing import Any, Optional
 
 from homelab import result as R
@@ -196,6 +197,22 @@ def memory_forget(note_id: int, reason: str, actor: str = "mcp") -> dict:
     return R.make(
         [], {"note_id": note_id}, summary=f"note {note_id} forgotten (kept, hidden)"
     )
+
+
+def annotate_since(checks: list[dict]) -> None:
+    """Give each failing check `since`: when its component's open incident
+    began, to the minute ("2026-12-09T08:07Z"). The snapshot job opens one per
+    failing component every 15 minutes, so this is how long it has been failing,
+    give or take that. Nothing changes without a state database."""
+    try:
+        conn = db.connect(create=False)
+        since = incidents.open_since(conn)
+    except (FileNotFoundError, OSError, sqlite3.Error):
+        return
+    for c in checks:
+        ts = since.get(c["component"])
+        if ts and c["status"] in ("fail", "error"):
+            c["since"] = ts[:16] + "Z" if len(ts) > 16 else ts
 
 
 def overview_extra() -> dict[str, Any]:

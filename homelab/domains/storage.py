@@ -248,6 +248,9 @@ def status(tier: str = "all", verbose: bool = False, smart: bool = True) -> dict
             "unreadable_disks": [d.device for d in sv["unreadable"]],
         }
     mounted = sum(1 for t in tiers.values() if t["mounted"])
+    from homelab.domains import memory  # the state database: optional here
+
+    memory.annotate_since(checks)  # how long each failing tier has been failing
     return R.make(
         checks,
         data,
