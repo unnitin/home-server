@@ -144,12 +144,25 @@ def service_report(
             f"{job.label} is held (launchctl disable)"
             + ("; the service runs anyway" if up else ""),
         )
+        if up:  # works today; a reboot is when it stops
+            add(
+                "boot",
+                "warn",
+                f"{name} runs now, but {job.label} is held: "
+                "it won't start after a reboot",
+            )
     elif not job.loaded:
         status = "ok" if svc.optional else ("warn" if up else "fail")
         add(
             "job",
             status,
-            f"{job.label} is not loaded" + (" (optional)" if svc.optional else ""),
+            f"{job.label} is not loaded"
+            + (" (optional)" if svc.optional else "")
+            + (
+                f"; {name} runs now but won't start after a reboot"
+                if up and not svc.optional
+                else ""
+            ),
         )
     elif job.failed:
         add("job", "warn", f"{job.label} last exited {job.last_exit}")
@@ -159,6 +172,15 @@ def service_report(
     deps = [d for d in svc.depends_on if d in m.storage.tiers and not mounted.get(d)]
     if deps and up:
         add("depends", "warn", f"{name} is up but {', '.join(deps)} is not mounted")
+    if deps and up is False:
+        # Down because a tier it needs is gone: the tier is the problem to fix.
+        # Its job is a separate matter (unloaded by hand, say), so it keeps its own.
+        _explain(
+            checks,
+            name,
+            f"storage.{deps[0]}.mounted",
+            f"{', '.join(deps)} {'is' if len(deps) == 1 else 'are'} not mounted",
+        )
     view["depends_on"] = {
         d: (mounted.get(d) if d in m.storage.tiers else None) for d in svc.depends_on
     }
@@ -171,12 +193,51 @@ def service_report(
         state = "unknown"
     elif not up:
         state = "down"
-    elif deps or any(c["status"] != "ok" for c in checks):
+    elif deps or any(
+        c["status"] != "ok" for c in checks if not c["id"].endswith(".boot")
+    ):
         state = "degraded"
     else:
         state = "up"
     view["state"] = state
     return view, checks
+
+
+def _explain(checks: list[dict], name: str, cause: str, why: str) -> None:
+    """Mark a down service's failing checks (not its job's) as explained by
+    `cause`, and say so in their messages."""
+    for c in checks:
+        if c["status"] != "fail" or c["id"].endswith(".job") or "cause" in c:
+            continue
+        detail = c["message"].removeprefix(f"{name}: ").removeprefix(f"{name} ")
+        c["cause"] = cause
+        c["message"] = f"{name} is down because {why} ({detail})"
+
+
+def _explain_by_services(
+    m: config.Manifest, services: dict[str, dict], checks: list[dict]
+) -> None:
+    """A service down because a service it depends on is (Immich on Colima)."""
+    first_fail: dict[str, str] = {}
+    for c in checks:
+        if c["status"] == "fail" and "cause" not in c:
+            first_fail.setdefault(c["component"], c["id"])
+    for name, view in services.items():
+        if view["state"] != "down":
+            continue
+        for dep in m.services[name].depends_on:
+            dv = services.get(dep)
+            if dv and dv["state"] in ("down", "held"):
+                root = first_fail.get(dep, f"service.{dep}.job")
+                mine = [c for c in checks if c["component"] == name]
+                _explain(mine, name, root, f"{dep} is {dv['state']}")
+                break
+
+
+def _since(checks: list[dict]) -> None:
+    from homelab.domains import memory  # the state database: optional here
+
+    memory.annotate_since(checks)
 
 
 def _mounted(m: config.Manifest) -> dict[str, bool]:
@@ -203,6 +264,8 @@ def status(service: str = "all", verbose: bool = False) -> dict:
     for name, (view, svc_checks) in zip(names, reports):
         services[name] = view
         checks += svc_checks
+    _explain_by_services(m, services, checks)
+    _since(checks)
     states = [v["state"] for v in services.values()]
     hints = [
         f"service_logs(service='{n}')"

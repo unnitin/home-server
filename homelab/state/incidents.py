@@ -136,6 +136,17 @@ def reconcile(
     return changes
 
 
+def open_since(conn) -> dict[str, str]:
+    """Component -> when its oldest open incident began (UTC, ISO 8601)."""
+    return {
+        r["component"]: r["since"]
+        for r in conn.execute(
+            "SELECT component, MIN(opened_ts) AS since FROM incidents "
+            "WHERE status != 'resolved' GROUP BY component"
+        )
+    }
+
+
 def listing(conn, status: str = "open", limit: int = 20) -> list[dict[str, Any]]:
     where = {
         "open": "status != 'resolved'",

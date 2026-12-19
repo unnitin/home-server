@@ -456,7 +456,9 @@ def build_server():
         "system_overview",
         "One-call snapshot of every service and storage tier. Use first for any "
         "'is it OK' question. Returns each tier (mounted, RAID, used %), each "
-        "service's state, the tailnet, the worst problems and what to call next.",
+        "service's state, the tailnet, the worst problems and what to call next. "
+        "Root causes come first: a failing check carries `since`, and `cause` "
+        "when another check explains it; data.causes lists what each takes down.",
     )
     async def system_overview(verbose: bool = False) -> Envelope:
         return await run("system_overview", verbose=verbose)
@@ -485,7 +487,9 @@ def build_server():
         "service_status",
         "One service, or all: its health probe, ports, uptime, containers, "
         "LaunchD job and the tiers it needs. Use to see whether something is up. "
-        "Returns state up/degraded/down/held/off per service.",
+        "Returns state up/degraded/down/held/off per service; a service down "
+        "because a tier or service it needs is gone says so (`cause`), and a "
+        "`.boot` warning means it won't start after a reboot.",
     )
     async def service_status(
         service: ServiceOrAll = "all", verbose: bool = False
