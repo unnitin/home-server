@@ -29,6 +29,7 @@
 | `media_library_stats` | — | Item counts per Plex/Jellyfin section, last scan time, recent additions | Plex/Jellyfin APIs | ops |
 | `photos_stats` | — | Immich asset counts, storage usage, background job queues (thumbnails, ML, face detection) and their backlog | Immich `/api/server/statistics`, `/api/jobs` | core |
 | `power_status` | — | Sleep settings vs. desired 24/7 profile, uptime, last wake reason | `pmset -g`, `diagnostics/check_power_settings.sh` | ops |
+| `system_resources` | — | Memory pressure, swap in use, the internal disk against `host.resources`, and the processes using the most memory (names as untrusted data). Added 2026-12-19: no tool had shown a 14 GB process pushing the mini into swap | `sysctl`, `ps -axo pid=,rss=,comm=`, the data volume's usage | ops |
 | `config_get` | `section?: enum[storage, services, media, photos, remote_access, boot_order]` | Manifest section (no secrets) | `homelab/config.py` | ops |
 
 ## T1 — Safe actions (idempotent or easily reversed; no approval; audited)

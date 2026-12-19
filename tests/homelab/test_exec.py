@@ -49,6 +49,7 @@ ALLOWED = [
     ["sysctl", "-n", "kern.boottime"],
     ["sw_vers", "-productVersion"],
     ["ps", "-o", "etime=", "-p", "123"],
+    ["ps", "-axo", "pid=,rss=,comm="],  # system_resources: who uses the memory
     ["bash", "diagnostics/check_storage.sh"],
     ["bash", str(REPO / "diagnostics" / "check_raid_status.sh")],
 ]
@@ -110,6 +111,8 @@ REFUSED = [
     ["python3", "-c", "print(1)"],
     ["ps", "aux"],
     ["ps", "-o", "command", "-p", "1;rm"],
+    ["ps", "-axo", "pid=,rss=,command="],  # full command lines carry arguments
+    ["ps", "-axo", "pid=,rss=,comm=", "-p", "1"],
 ]
 
 

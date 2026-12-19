@@ -1,7 +1,13 @@
 {
   "host": {
     "name": "mini",
-    "repo_root": "auto"
+    "repo_root": "auto",
+    "resources": {
+      "swap_warn_gb": 4.0,
+      "swap_fail_gb": 10.0,
+      "disk_warn_pct": 85,
+      "disk_fail_pct": 95
+    }
   },
   "storage": {
     "state_dir": "~/Library/Application Support/homelab",

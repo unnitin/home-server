@@ -44,6 +44,7 @@ toolsets:
     - service_logs
     - launchd_jobs
     - tailscale_status
+    - system_resources          # memory, swap, the internal disk
     - media_staging_list
     - photos_stats
     - memory_recall
@@ -60,6 +61,7 @@ toolsets:
     - service_logs
     - launchd_jobs
     - tailscale_status
+    - system_resources
     - media_staging_list
     - photos_stats
     - memory_recall
@@ -83,6 +85,7 @@ toolsets:
     - service_logs
     - launchd_jobs
     - tailscale_status
+    - system_resources
     - media_staging_list
     - photos_stats
     - memory_recall
@@ -139,6 +142,7 @@ tools:
   network_check_port: T0
   tailscale_status: T0
   power_status: T0
+  system_resources: T0
   config_get: T0
   media_staging_list: T0
   media_library_stats: T0

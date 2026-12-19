@@ -1,14 +1,51 @@
-"""Power settings, uptime, macOS version and SMART health (read-only)."""
+"""Power settings, uptime, macOS version, memory users, the internal disk and
+SMART health (read-only)."""
 
 from __future__ import annotations
 
 import json
+import os
 import re
+import shutil
 import time
 from dataclasses import dataclass
 from typing import Optional
 
 from homelab import exec as hexec
+
+# macOS keeps everything written (apps' data, swap, this repo) on the data
+# volume; "/" is the sealed, read-only system volume.
+DATA_VOLUME = "/System/Volumes/Data"
+
+
+def top_memory(n: int = 5) -> list[dict]:
+    """The n processes using the most memory: [{pid, mb, name}], largest first.
+    The name is the executable's, from outside: wrap it as untrusted."""
+    r = hexec.run(["ps", "-axo", "pid=,rss=,comm="], timeout=10)
+    procs = []
+    for line in r.stdout.splitlines():
+        parts = line.split(None, 2)
+        if len(parts) == 3 and parts[0].isdigit() and parts[1].isdigit():
+            procs.append(
+                {
+                    "pid": int(parts[0]),
+                    "mb": round(int(parts[1]) / 1024),  # rss is in KB
+                    "name": os.path.basename(parts[2].strip())[:60],
+                }
+            )
+    return sorted(procs, key=lambda p: -p["mb"])[:n]
+
+
+def internal_disk(path: str = DATA_VOLUME) -> Optional[dict]:
+    """{used_pct, free_gb} for the internal disk, or None when unreadable."""
+    try:
+        u = shutil.disk_usage(path if os.path.exists(path) else "/")
+    except OSError:
+        return None
+    return {
+        "used_pct": round(100 * u.used / u.total, 1) if u.total else None,
+        "free_gb": round(u.free / 1e9, 1),
+    }
 
 
 def pmset() -> dict[str, str]:
