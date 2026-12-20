@@ -2,13 +2,15 @@
 # Follow docs/INSTALL.md in a clean macOS VM, step by step, as a new user would.
 # Run by rehearse_install.sh, inside the guest, as the admin user.
 #
-#   REF=release/v2.0.0 SUDO_PW=admin bash install_steps.sh
+#   REF=release/v2.0.0 SUDO_PW=admin DATA_DISK_BYTES=<data disk size> bash install_steps.sh
 #
 # Steps a VM can't do are replaced, and each replacement says so (VM: …):
 #   - mirrors deadlock in a macOS VM: plain APFS volumes stand in for the tiers
 #   - no Docker in a VM: the compose file is validated instead of deployed
 #   - nobody to click Open on Gatekeeper's first-launch dialog: the flag is cleared
 #   - no Tailscale sign-in, no Plex claim, no iMessage
+#   - nobody to type a password at sudo's prompts (no terminal): admin may sudo
+#     without one until the sudo rule is installed (step 7), then must again
 # Prints one line per step, "STEP <n> ok|FAIL <what>", and exits 1 if any failed.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -18,6 +20,8 @@ source "$HERE/assert_vm.sh" || exit 3
 REF="${REF:-main}"
 REPO_URL="${REPO_URL:-https://github.com/unnitin/home-server.git}"
 SUDO_PW="${SUDO_PW:?SUDO_PW: the guest admin password}"
+DATA_DISK_BYTES="${DATA_DISK_BYTES:?DATA_DISK_BYTES: the size of the blank data disk}"
+NOPASSWD=/etc/sudoers.d/admin-nopasswd
 HS="$HOME/home-server"
 FAILED=0
 
@@ -32,19 +36,14 @@ step() {  # step N "what" command...
         FAILED=$((FAILED + 1))
     fi
 }
-prime_sudo() { printf '%s\n' "$SUDO_PW" | sudo -S -p '' -v; }
 as_root() { printf '%s\n' "$SUDO_PW" | sudo -S -p '' "$@"; }
 
 vm_prepare() {
-    # VM: the base image lets admin sudo without a password through a file with
-    # the wrong mode (visudo -c fails). Disable it, as the golden image does: the
-    # mini asks for a password.
-    local f
-    for f in /etc/sudoers.d/*; do
-        [[ -f "$f" ]] || continue
-        if as_root grep -q NOPASSWD "$f"; then as_root mv "$f" "/var/root/$(basename "$f").disabled"; fi
-    done
-    sudo -k
+    # VM: stands in for typing your password at each sudo prompt. The base image
+    # lets admin sudo without one, through a file whose mode (0644) makes
+    # `visudo -c` fail; give it the mode sudo wants. Step 7 takes it away again.
+    [[ -f "$NOPASSWD" ]] || { echo "admin" | as_root tee "$NOPASSWD" >/dev/null; }
+    as_root chmod 0440 "$NOPASSWD" && as_root /usr/sbin/visudo -c >/dev/null
 }
 
 s1_code() {
@@ -61,15 +60,17 @@ s2_tools() {
         homelab config validate
 }
 
+disk_field() { diskutil info -plist "$1" 2>/dev/null | plutil -extract "$2" raw - 2>/dev/null || true; }
+
 s3_storage() {
-    # VM: one blank virtual disk, two APFS volumes in place of the mirrors.
+    # VM: one blank virtual disk, two APFS volumes in place of the mirrors. The
+    # disk is the one of exactly DATA_DISK_BYTES with nothing on it.
     local disk="" d container
-    for d in $(diskutil list | awk '/^\/dev\/disk[0-9]+ \(internal, physical\)/ {print $1}'); do
-        [[ "$d" == /dev/disk0 ]] && continue
-        # a blank disk lists only itself (0:), no partitions
-        [[ "$(diskutil list "$d" | grep -cE '^ +[1-9][0-9]*:')" == 0 ]] && disk="$d"
+    for d in $(diskutil list | awk '/^\/dev\/disk[0-9]+ / {sub("/dev/", "", $1); print $1}'); do
+        [[ "$(disk_field "$d" TotalSize)" == "$DATA_DISK_BYTES" ]] || continue
+        [[ -z "$(disk_field "$d" Content)" ]] && disk="$d"
     done
-    [[ -n "$disk" ]] || { echo "no blank data disk"; return 1; }
+    [[ -n "$disk" ]] || { echo "no blank ${DATA_DISK_BYTES}-byte disk"; diskutil list; return 1; }
     echo "VM: data disk $disk"
     as_root diskutil eraseDisk APFS faststore GPT "$disk" >/dev/null &&
         container="$(diskutil info /Volumes/faststore | awk '/APFS Container:/ {print $3}')" &&
@@ -105,16 +106,20 @@ s5_apps() {
 }
 
 s6_tailscale() {
-    cd "$HS" && prime_sudo && scripts/infrastructure/install_tailscale.sh </dev/null | tail -1 &&
-        command -v tailscale && echo "VM: not signed in (no tailscale up)"
+    cd "$HS" && scripts/infrastructure/install_tailscale.sh </dev/null | tail -1 &&
+        command -v tailscale && sudo -n brew services list | grep -E "^tailscale +started" &&
+        echo "VM: not signed in (no tailscale up)"
 }
 
 s7_power_sudo() {
-    cd "$HS" && prime_sudo && scripts/infrastructure/configure_power.sh </dev/null | tail -1 &&
-        as_root scripts/core/install_sudoers.sh --yes </dev/null | tail -1 &&
-        scripts/core/install_sudoers.sh --check | tail -1 &&
-        sudo -k && sudo -n /usr/bin/pmset -a displaysleep 1 &&
-        ! sudo -n /usr/bin/pmset -a sleep 5 2>/dev/null
+    cd "$HS" && scripts/infrastructure/configure_power.sh </dev/null | tail -1 &&
+        sudo -n scripts/core/install_sudoers.sh --yes </dev/null | tail -1 &&
+        scripts/core/install_sudoers.sh --check | tail -1 || return 1
+    # From here sudo asks for a password, as on the mini: only the rule's exact
+    # pmset commands run without one.
+    sudo -n mv "$NOPASSWD" "/var/root/$(basename "$NOPASSWD").disabled" && sudo -k &&
+        sudo -n /usr/bin/pmset -a displaysleep 1 && echo "the rule's pmset: no password" &&
+        ! sudo -n /usr/bin/pmset -a sleep 5 2>/dev/null && echo "anything else: password"
 }
 
 s8_launchd() {

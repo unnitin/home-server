@@ -56,8 +56,10 @@ vm_push "$NAME" "$SCRIPT_DIR/guest" "$KIT"
 
 rc=0
 log_info "Following docs/INSTALL.md at $REF (log: $OUT/install.log)"
+bytes=$(stat -f %z "$(vm_disk "$NAME")")
 VM_EXEC_TIMEOUT=2700 vm_sh "$NAME" \
-    "REF='$REF' SUDO_PW='$VM_PASSWORD' bash $KIT/install_steps.sh" >"$OUT/install.log" 2>&1 || rc=1
+    "REF='$REF' SUDO_PW='$VM_PASSWORD' DATA_DISK_BYTES=$bytes bash $KIT/install_steps.sh" \
+    >"$OUT/install.log" 2>&1 || rc=1
 grep -E '^STEP|step\(s\) failed' "$OUT/install.log" || true
 
 log_info "Restarting $NAME: everything must come back on its own"
