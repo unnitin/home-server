@@ -20,5 +20,25 @@ need_formula() { brew list --formula "$1" >/dev/null 2>&1 || brew install "$1"; 
 need_formula colima
 need_formula docker              # Docker CLI (includes Compose v2 in recent builds)
 brew list --formula docker-compose >/dev/null 2>&1 || brew install docker-compose || true
+need_formula jq
+
+# Compose is a Docker CLI plugin, and Homebrew's isn't where the CLI looks:
+# without this, `docker compose` is an unknown command and Immich can't deploy.
+plugins="$(brew --prefix)/lib/docker/cli-plugins"
+cfg="$HOME/.docker/config.json"
+mkdir -p "$HOME/.docker"
+[[ -s "$cfg" ]] || echo '{}' >"$cfg"
+if ! jq -e --arg d "$plugins" '(.cliPluginsExtraDirs // []) | index($d)' "$cfg" >/dev/null; then
+  tmp="$(mktemp)"
+  jq --arg d "$plugins" '.cliPluginsExtraDirs = ((.cliPluginsExtraDirs // []) + [$d])' \
+    "$cfg" >"$tmp" && mv "$tmp" "$cfg"
+  echo "Added $plugins to $cfg (cliPluginsExtraDirs)"
+fi
+if docker compose version >/dev/null 2>&1; then
+  echo "docker compose: $(docker compose version --short 2>/dev/null)"
+else
+  echo "❌ docker compose still isn't found; see docs/INSTALL.md (Docker)."
+  exit 1
+fi
 
 echo "Colima and Docker installed."

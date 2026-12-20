@@ -26,8 +26,9 @@ echo "launchctl $*" >> "$CALLS"
 exit 0
 STUB
     printf '#!/usr/bin/env bash\npath="${*: -1}"; for m in $FAKE_MOUNTS; do [[ "$path" == "$m" ]] && { printf "<plist><dict><key>MountPoint</key><string>%%s</string></dict></plist>" "$m"; exit 0; }; done; exit 1\n' >"$STUBS/diskutil"
+    printf '#!/usr/bin/env bash\nexit 0\n' >"$STUBS/ollama"
     chmod +x "$STUBS"/*
-    export PATH="$STUBS:$PATH"
+    export PATH="$STUBS:$PATH" HOMELAB_OLLAMA_BIN="$STUBS/ollama"  # installed, unless a test says not
     [ "$(command -v launchctl)" = "$STUBS/launchctl" ]
 }
 
@@ -43,6 +44,17 @@ installed_order() { sed -n 's/^📦 Installing service: io\.homelab\.//p' <<<"$o
     done
     [ "$(installed_order)" = "$want" ]
     ! grep -lE '__[A-Z]+__' "$LAUNCHD_PLIST_DIR"/*.plist || false
+}
+
+@test "launchd: the optional local model's job waits until Ollama is installed" {
+    HOMELAB_OLLAMA_BIN="$BATS_TEST_TMPDIR/no-ollama" run bash "$LAUNCHD" ollama mcp
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"Skipping: Ollama isn't installed"* ]] || false
+    [ ! -f "$LAUNCHD_PLIST_DIR/io.homelab.ollama.plist" ]
+    ! grep -q "io.homelab.ollama" "$CALLS" || false
+    grep -q "bootstrap .*io.homelab.mcp.plist" "$CALLS"
+    run bash "$LAUNCHD" --render-only ollama
+    [ -f "$LAUNCHD_PLIST_DIR/io.homelab.ollama.plist" ]
 }
 
 @test "launchd: one job on request, and an unknown one is refused" {
