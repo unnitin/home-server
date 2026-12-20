@@ -8,7 +8,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "homelab"
-version = "0.1.0"
+version = "2.0.0"
 description = "Control plane and MCP server for the home server"
 requires-python = ">=3.11"
 dependencies = [

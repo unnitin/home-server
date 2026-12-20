@@ -1,4 +1,7 @@
 
+
+> **For v2, follow [INSTALL.md](INSTALL.md).** This guide predates v2 and doesn't cover the Python control plane, the MCP server's tokens, the sudo rule or the Keychain secrets.
+
 # 🏠 Home Server Setup Guide
 
 Welcome to your personal home server! This guide will help you set up access to **Immich** (photo management) and **Plex** (media streaming) on your devices.

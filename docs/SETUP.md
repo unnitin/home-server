@@ -1,5 +1,7 @@
 # 📖 Detailed Setup Guide
 
+> **For v2, follow [INSTALL.md](INSTALL.md).** This guide predates v2 and doesn't cover the Python control plane, the MCP server's tokens, the sudo rule or the Keychain secrets.
+
 This comprehensive guide walks you through setting up your Mac mini home server step-by-step, with explanations of what each step does and troubleshooting tips.
 
 ## 📋 Overview
