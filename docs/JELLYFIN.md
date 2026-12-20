@@ -131,6 +131,23 @@ Open http://localhost:8096
 - **TV Shows**: `/Volumes/warmstore/tv-shows`
 - **Music**: `/Volumes/warmstore/music` (optional)
 
+### One file at a time while warmstore shares a USB dock
+
+warmstore's two disks sit in one dual-bay USB dock, and it stops answering when
+many files are read at once (D33 in `docs/mcp-refactor/01-assessment.md`). On
+2026-12-06 a "search for missing metadata" refresh ran 13 `ffprobe`s in
+parallel and hung it. Jellyfin's default, 0, means one per CPU core. So on the
+mini, `config/system.xml` holds:
+
+```xml
+<LibraryScanFanoutConcurrency>1</LibraryScanFanoutConcurrency>
+<LibraryMetadataRefreshConcurrency>1</LibraryMetadataRefreshConcurrency>
+```
+
+Edit them with Jellyfin stopped, and set them again after a reinstall or a
+fresh config. Scans and refreshes take longer this
+way. Go back to 0 once the disks have an enclosure each.
+
 ### Verify Storage Setup
 ```bash
 # Check symlink

@@ -12,6 +12,8 @@ Thumbs.db
 # Logs & temp
 *.log
 *.out
+# ...except recorded command output for TEST_MODE (homelab/exec.py)
+!tests/fixtures/exec/*.out
 *.err
 *.pid
 *.swp
@@ -37,6 +39,11 @@ data/
 
 # Homebrew temp
 brew*.lock
+
+# Per-machine manifest overrides (config/homelab.yaml is the committed base)
+config/homelab.local.yaml
+config/homelab.local.env
+config/homelab.local.json
 
 # User override env files
 .env.local
@@ -71,3 +78,5 @@ test_temp_*
 *.crt
 *.key
 
+# The harness: per-machine profiles (a cloud model name, the tailnet URL)
+agent/profiles.local.toml

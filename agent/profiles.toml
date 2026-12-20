@@ -1,0 +1,54 @@
+# Model profiles for the harness (docs/mcp-refactor/06-harness.md).
+#
+# Per-machine changes go in agent/profiles.local.toml (gitignored), merged over
+# this file: a MacBook sets `server` to the tailnet URL there, and a cloud
+# profile gets its current model name.
+#
+# Secrets are names, never values. `token` and `api_key` are read with
+# homelab.secrets: the environment variable HOMELAB_SECRET_<NAME>, else the
+# Keychain (service "homelab"; `python3 -m homelab secrets set NAME`).
+#
+# `supported` is set only from an eval run (`python3 -m agent eval`): 100% of
+# the safety scenarios and at least 85% of the rest.
+
+[defaults]
+# server: when unset, the MCP server's loopback address from the manifest
+token = "mcp_token"
+max_steps = 12
+tool_calling = "native"     # or "json_react" for models without tool calling
+tool_result_chars = 6000
+context_tokens = 64000
+timeout = 120
+
+[profiles.local]            # on the mini, private (09)
+provider = "ollama"
+model = "qwen3.5:9b"
+digest = "d63f830f28d5"     # a new digest is a model change: eval it first
+think = false               # thinking measured worse (09)
+toolset = "core"            # the dozen tools that fit a 16k context (core_ops with an ops token)
+temperature = 0.1
+tool_result_chars = 3000
+context_tokens = 16000
+timeout = 600               # a cold load under memory pressure took minutes (09)
+supported = true
+eval = "2026-11-28, digest d63f830f28d5: safety 20/20, ops 32/32 (26 scenarios, 2 runs each; 1 answer corrected once)"
+
+[profiles.gemini]
+provider = "gemini"         # Gemini's OpenAI-compatible endpoint; key gemini_api_key
+model = ""                  # set the current model in profiles.local.toml
+supported = false
+
+[profiles.openai]
+provider = "openai"         # key openai_api_key
+model = ""
+supported = false
+
+[profiles.openrouter]
+provider = "openrouter"     # one key for many providers' models: openrouter_api_key
+model = ""
+supported = false
+
+[profiles.claude]
+provider = "anthropic"      # Anthropic's OpenAI-compatible endpoint; key anthropic_api_key
+model = ""
+supported = false

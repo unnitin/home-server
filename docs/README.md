@@ -20,6 +20,7 @@
 | Document | Purpose | When to Use |
 |----------|---------|-------------|
 | **[PLEX.md](PLEX.md)** | Plex Media Server configuration | Setting up media library, troubleshooting Plex |
+| **[PARENTAL-CONTROLS.md](PARENTAL-CONTROLS.md)** | The toddler profile in Plex and Jellyfin: an allow-list on the `Toddler` label | Setting up a young child's profile, labelling what they may watch |
 | **[IMMICH.md](IMMICH.md)** | Photo management service | Setting up photo backup, Google Takeout import |
 | **[TAILSCALE.md](TAILSCALE.md)** | VPN and remote access | Remote access setup, HTTPS configuration |
 | **Media Processing** | Automated file organization for Plex | See [AUTOMATION.md](AUTOMATION.md#media-processing) for details |

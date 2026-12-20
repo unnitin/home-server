@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- Sundays at 05:00: the harness's weekly maintenance report (agent/tasks.py).
+         It waits up to 3 hours for the memory guard, gathers the facts with its
+         own observe-scoped token (agent_weekly_token in the Keychain), asks the
+         local model for the summary, and writes the report to <log_root>/agent/,
+         or to the state dir's agent/ while warmstore is offline. It never acts:
+         a token that could change anything is refused. The Python the MCP job
+         uses: it can read the external volumes under LaunchD (D27). -->
+    <key>Label</key>
+    <string>io.homelab.weekly</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/opt/homebrew/bin/python3.11</string>
+        <string>-m</string>
+        <string>agent</string>
+        <string>run</string>
+        <string>weekly_maintenance</string>
+        <string>--profile</string>
+        <string>local</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>__REPO__</string>
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Weekday</key>
+        <integer>0</integer>
+        <key>Hour</key>
+        <integer>5</integer>
+        <key>Minute</key>
+        <integer>0</integer>
+    </dict>
+    <key>StandardOutPath</key>
+    <string>/tmp/homelab-weekly.out</string>
+    <key>StandardErrorPath</key>
+    <string>/tmp/homelab-weekly.err</string>
+</dict>
+</plist>

@@ -22,12 +22,53 @@ Starts Immich Docker containers after Colima is ready.
 
 ---
 
-### **io.homelab.updatecheck.plist** - Maintenance
-Weekly automated update checks for all system components.
+### **io.homelab.snapshot.plist** - History and incidents
+Every 15 minutes, `python3 -m homelab snapshot` records what the system looks like in the state database (`~/Library/Application Support/homelab/state.db`, on the internal disk):
+- **metrics** for `history_query` (tier usage and mounts, each service up or down, the tailnet, Immich totals);
+- **incidents**: one opens when a component starts failing and resolves when it recovers, and a component that flaps within an hour reopens the same one;
+- **a text** to the number approval texts go to (`homelab notify setup`) when a storage tier starts failing (not mounted, a mirror member Failed, a disk failing SMART, past its critical use) and when it's over; at most one per incident an hour, and none for services, which you may have stopped on purpose (`homelab/alerts.py`);
+- **versions** of macOS, Tailscale, Immich, Plex and Jellyfin, when they change.
 
-**Service**: Update checker script  
-**Trigger**: Weekly (Sunday 2 AM)  
-**Purpose**: Automated maintenance and update notifications
+It prunes as it goes (full snapshots for 14 days, then one a day; metrics hourly after 7 days, for a year), and once a day copies the database to `coldstore/homelab-backups/` when coldstore is mounted. It runs under the same Python as the MCP job, which can read the external volumes (D27).
+
+**Service**: `homelab/state/snapshot.py`
+**Trigger**: At load, then every 15 minutes (`StartInterval` 900)
+**Check**: `python3 -m homelab incidents`, `python3 -m homelab history storage.warmstore.used_pct`
+
+---
+
+### **io.homelab.ollama.plist** - The local model
+Runs `ollama serve` (Homebrew) on `127.0.0.1:11434`, never on the tailnet, for the harness's `local` profile. A model loads on the first request and unloads after 5 idle minutes. No repo script runs, so D19 and D27 don't apply. See [docs/OLLAMA.md](../docs/OLLAMA.md).
+
+**Service**: Ollama
+**Trigger**: System startup, KeepAlive
+**Check**: `python3 -m agent check --profile local`
+
+---
+
+### **io.homelab.weekly.plist** - The weekly report
+Sundays at 05:00, `python3 -m agent run weekly_maintenance --profile local`: the harness gathers the week's facts with its own observe-scoped token (`agent_weekly_token` in the Keychain), the local model writes the summary, and the report goes to `<log_root>/agent/` (or the state dir's `agent/` while warmstore is offline). It waits up to 3 hours for the memory guard, and never acts: a token that could change anything is refused. See [agent/README.md](../agent/README.md#headless-runs). Python 3.11, which can read the external volumes (D27).
+
+**Service**: `agent/tasks.py`
+**Trigger**: `StartCalendarInterval`, Sundays 05:00
+**Check**: the newest `weekly_maintenance-*.md` in the report folder
+
+---
+
+### **io.homelab.curate.plist** - Photo rules
+Nightly at 03:30, `python3.11 -m homelab curate run` (`homelab/domains/photo_rules.py`): every photo rule saved with `curation_rule_save` runs on the photos added to Immich in the last 30 days, with no model involved. With `auto_apply` on (private albums only), matches go straight into the album, at most 200 a night, each night's additions undoable with `curation_undo`. Otherwise they collect in the album's private review album, which you prune in Immich and finish with `review_apply`. Without an Immich API key it does nothing.
+
+**Check**: `/tmp/homelab-curate.out`, and `curation_changes`
+
+---
+
+### **io.homelab.updatecheck.plist** - Maintenance
+The daily update offer: `python3.11 -m homelab updates offer` (`homelab/update_offers.py`).
+
+**Trigger**: `StartCalendarInterval`, daily 10:00 (when someone is awake to approve)  
+**What it does**: the newest Immich release in the running major version becomes an `updates_apply` plan, texted with its code. It runs only after a person approves it (the text's link, the harness, or `homelab plan approve` on the mini), and the job then texts how the upgrade went. A version nobody decided on is offered again the next day; a rejected one never. A new major version only gets a one-time notice. Nothing is ever approved by the job.  
+**Check**: `/tmp/homelab-updatecheck.out`, and `homelab plan list --state all`  
+**Report only**: `scripts/automation/check_updates.sh` still prints what's outdated (Homebrew and Immich) and changes nothing
 
 ---
 
@@ -48,10 +89,10 @@ Monitors and maintains Mac mini power settings for 24/7 server operation.
 **Purpose**: Ensures consistent power settings for headless server operation
 
 **Features**:
-- Runs `ensure_power_settings.sh` every hour
-- Automatically restores server-optimized power settings
+- Runs `ensure_power_settings.sh` at load and every hour (no KeepAlive: until 2026-11-29 it relaunched after every exit, every 10 seconds)
+- Puts a drifted setting back itself through the scoped sudo rule (`sudo scripts/core/install_sudoers.sh`, exact `pmset` commands only); without the rule it reports the drift and exits 1
 - Prevents sleep settings from reverting after system updates
-- Logs power management activities to `/Volumes/warmstore/logs/powermgmt/powermgmt.out`
+- Logs to `/tmp/homelab-powermgmt.out` and `.err`
 
 ---
 
@@ -81,7 +122,7 @@ Monitors Staging directories for new media files and automatically processes the
 **Purpose**: Automated media file organization for Plex and Jellyfin Media Servers
 
 **Features**:
-- Real-time monitoring of `/Volumes/warmstore/Staging/{Movies,TV Shows,Collections}/`
+- Real-time monitoring of `/Volumes/warmstore/staging/{movies,tv-shows,collections}/`
 - Automatic file processing using Plex naming standards
 - Preserves folder structure for Collections
 - Graceful error handling with failed files moved to staging/failed/
@@ -94,11 +135,11 @@ Monitors Staging directories for new media files and automatically processes the
 **Management**:
 ```bash
 # Check watcher status
-./scripts/media_watcher.sh status
+./scripts/media/watcher.sh status
 
 # Start/stop watcher manually
-./scripts/media_watcher.sh start
-./scripts/media_watcher.sh stop
+./scripts/media/watcher.sh start
+./scripts/media/watcher.sh stop
 
 # View processing logs
 tail -f /Volumes/warmstore/logs/media-watcher/media_processor_*.log
@@ -144,7 +185,7 @@ sudo log show --predicate 'messageType == 16' --last 1h
 
 ### Automated Installation
 ```bash
-sudo ./scripts/40_configure_launchd.sh
+./scripts/automation/configure_launchd.sh
 ```
 
 ### Manual Installation

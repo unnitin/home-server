@@ -1,7 +1,7 @@
 # docker-compose.yml — Immich (server + ML + Redis + Postgres w/ VectorChord)
 services:
   immich-server:
-    image: ghcr.io/immich-app/immich-server:release
+    image: ghcr.io/immich-app/immich-server:${IMMICH_VERSION:-release}
     container_name: immich-server
     depends_on:
       - redis
@@ -22,7 +22,7 @@ services:
     restart: unless-stopped
 
   immich-machine-learning:
-    image: ghcr.io/immich-app/immich-machine-learning:release
+    image: ghcr.io/immich-app/immich-machine-learning:${IMMICH_VERSION:-release}
     container_name: immich-ml
     restart: unless-stopped
 
@@ -41,8 +41,15 @@ services:
     shm_size: 128mb
     restart: unless-stopped
     volumes:
-      - /Volumes/faststore/immich/database:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql/data
 
-# Database now uses bind mount to faststore
-# volumes:
-#   immich-db:
+# The database's Docker volume, named by IMMICH_DB_VOLUME in .env. The default,
+# immich-db-faststore, is the folder /Volumes/faststore/immich/database as a
+# volume (a bind, created by scripts/services/lib/immich.sh). photos_db_move
+# moves the database onto its own volume on Colima's disk, and a rollback onto
+# another; the one switched away from is kept. External: compose never creates
+# or removes it (docs/IMMICH.md, "The database").
+volumes:
+  pgdata:
+    external: true
+    name: ${IMMICH_DB_VOLUME:-immich-db-faststore}

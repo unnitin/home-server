@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- The local model's server (docs/mcp-refactor/09-local-model.md). It runs the
+         Homebrew binary directly, no repo script, so D19 and D27 don't apply. The
+         server runs all the time; a model loads on the first request and unloads
+         after 5 idle minutes (7.7 GB resident would leave Immich and Plex short). -->
+    <key>Label</key>
+    <string>io.homelab.ollama</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/opt/homebrew/opt/ollama/bin/ollama</string>
+        <string>serve</string>
+    </array>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <!-- Loopback only, the manifest's services.ollama.listen; never on the tailnet -->
+        <key>OLLAMA_HOST</key>
+        <string>127.0.0.1:11434</string>
+        <key>OLLAMA_FLASH_ATTENTION</key>
+        <string>1</string>
+        <key>OLLAMA_KV_CACHE_TYPE</key>
+        <string>q8_0</string>
+        <key>OLLAMA_CONTEXT_LENGTH</key>
+        <string>16384</string>
+        <key>OLLAMA_MAX_LOADED_MODELS</key>
+        <string>1</string>
+        <key>OLLAMA_NUM_PARALLEL</key>
+        <string>1</string>
+        <key>OLLAMA_KEEP_ALIVE</key>
+        <string>5m</string>
+    </dict>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>StandardOutPath</key>
+    <string>/tmp/homelab-ollama.out</string>
+    <key>StandardErrorPath</key>
+    <string>/tmp/homelab-ollama.err</string>
+</dict>
+</plist>

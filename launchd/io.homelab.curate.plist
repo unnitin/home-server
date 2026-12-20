@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- Nightly at 03:30: the saved photo rules (homelab/domains/photo_rules.py),
+         no model. Each rule runs on the photos added to Immich lately: with
+         auto_apply on (private albums only) matches go straight into the album,
+         at most 200 a night and undoable; otherwise they collect in the album's
+         private review album. Without an Immich API key it does nothing.
+         The Python the MCP job uses (D27). -->
+    <key>Label</key>
+    <string>io.homelab.curate</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/opt/homebrew/bin/python3.11</string>
+        <string>-m</string>
+        <string>homelab</string>
+        <string>curate</string>
+        <string>run</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>__REPO__</string>
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Hour</key>
+        <integer>3</integer>
+        <key>Minute</key>
+        <integer>30</integer>
+    </dict>
+    <key>StandardOutPath</key>
+    <string>/tmp/homelab-curate.out</string>
+    <key>StandardErrorPath</key>
+    <string>/tmp/homelab-curate.err</string>
+</dict>
+</plist>
