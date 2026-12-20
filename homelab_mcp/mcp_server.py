@@ -489,7 +489,10 @@ def build_server():
         "LaunchD job and the tiers it needs. Use to see whether something is up. "
         "Returns state up/degraded/down/held/off per service; a service down "
         "because a tier or service it needs is gone says so (`cause`), and a "
-        "`.boot` warning means it won't start after a reboot.",
+        "`.boot` warning means it won't start after a reboot. A service that's "
+        "up is also asked what it knows: Immich's failed or paused jobs, a key "
+        "or Plex token it rejects, Plex libraries on a missing tier, containers "
+        "killed for memory or restarting.",
     )
     async def service_status(
         service: ServiceOrAll = "all", verbose: bool = False

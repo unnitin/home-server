@@ -51,6 +51,12 @@ class Mini:
     not_listening: set[int] = field(default_factory=set)
     containers_bad: set[str] = field(default_factory=set)
     immich_version: str = "v2.1.0"  # the server's and machine learning's image tag
+    ml_version: str = ""  # machine learning's tag, when it differs from the server's
+    immich_failed: dict[str, int] = field(default_factory=dict)  # queue -> failed
+    immich_paused: set[str] = field(default_factory=set)
+    api_rejects: dict[str, int] = field(default_factory=dict)  # service -> 401/403
+    # container -> {"State", "ExitCode", "RestartCount", "StartedAt", "OOMKilled"}
+    container_state: dict[str, dict] = field(default_factory=dict)
     # Where the database runs: "bind" (today's folder), "folder-volume" (the
     # folder as a volume) or "volume" (its own, on Colima's disk)
     db_mount: str = "bind"
@@ -179,9 +185,9 @@ class Mini:
                     "VolumeName": name,
                     "DeviceIdentifier": f"disk{30 + n}s1",
                     "FilesystemType": "apfs",
-                    "APFSPhysicalStores": [{"APFSPhysicalStore": set_dev}]
-                    if t.set_status
-                    else [],
+                    "APFSPhysicalStores": (
+                        [{"APFSPhysicalStore": set_dev}] if t.set_status else []
+                    ),
                 }
                 self.cmd(
                     ["diskutil", "info", "-plist", mount], plistlib.dumps(info).decode()
@@ -295,15 +301,18 @@ class Mini:
                     self.cmd(argv, "Cannot connect to the Docker daemon", rc=1)
                     continue
                 names = ["immich-db", "immich-ml", "immich-redis", "immich-server"]
+                over = {c: self.container_state.get(c, {}) for c in names}
                 rows = [
                     {
                         "Name": c,
                         "Service": COMPOSE_SERVICE[c],
-                        "State": "exited" if c in self.containers_bad else "running",
+                        "State": over[c].get(
+                            "State", "exited" if c in self.containers_bad else "running"
+                        ),
                         "Health": "" if c == "immich-redis" else "healthy",
                         "Status": "Up 2 days",
                         "Image": self._image(c),
-                        "ExitCode": 0,
+                        "ExitCode": over[c].get("ExitCode", 0),
                     }
                     for c in names
                 ]
@@ -311,13 +320,59 @@ class Mini:
                 inspect = [
                     {
                         "Name": f"/{c}",
-                        "RestartCount": 0,
-                        "State": {"StartedAt": "2026-11-25T00:00:00Z"},
+                        "RestartCount": over[c].get("RestartCount", 0),
+                        "State": {
+                            "StartedAt": over[c].get(
+                                "StartedAt", "2026-11-25T00:00:00.123456789Z"
+                            ),
+                            "OOMKilled": over[c].get("OOMKilled", False),
+                        },
                     }
                     for c in names
                 ]
                 self.cmd(["docker", "inspect", *sorted(names)], json.dumps(inspect))
                 self._db_mount()
+        self._apis()
+
+    def _apis(self) -> None:
+        """What Immich's and Plex's own APIs say (app_checks)."""
+        queues = {
+            q: {
+                "jobCounts": {
+                    "active": 0,
+                    "completed": 0,
+                    "failed": self.immich_failed.get(q, 0),
+                    "delayed": 0,
+                    "waiting": 0,
+                    "paused": 0,
+                },
+                "queueStatus": {"isActive": False, "isPaused": q in self.immich_paused},
+            }
+            for q in ("faceDetection", "smartSearch", "thumbnailGeneration")
+        }
+        sections = {
+            "MediaContainer": {
+                "Directory": [
+                    {
+                        "key": str(n),
+                        "title": lib.title(),
+                        "type": "movie" if lib == "movies" else "show",
+                        "Location": [{"path": str(Path(tier_mount) / lib)}],
+                    }
+                    for n, lib in enumerate(("movies", "tv-shows"), 1)
+                    for tier_mount in [M.storage.tiers[M.media.tier].mount]
+                ]
+            }
+        }
+        for svc, path, body in (
+            ("immich", "/jobs", queues),
+            ("plex", "/library/sections", sections),
+        ):
+            url = M.services[svc].api.base + path
+            if svc in self.api_rejects:
+                self.get(url, self.api_rejects[svc], "{}")
+            else:
+                self.get(url, 200, json.dumps(body))
 
     def _db_mount(self) -> None:
         folder = "/Volumes/faststore/immich/database"
@@ -351,7 +406,7 @@ class Mini:
         return {
             "immich-db": db,
             "immich-ml": "ghcr.io/immich-app/immich-machine-learning:"
-            + self.immich_version,
+            + (self.ml_version or self.immich_version),
             "immich-redis": "redis:7-alpine",
             "immich-server": "ghcr.io/immich-app/immich-server:" + self.immich_version,
         }[container]
