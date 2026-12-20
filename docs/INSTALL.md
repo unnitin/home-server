@@ -170,7 +170,9 @@ scripts/infrastructure/apply_tailscale_serve.sh
 - the landing page and the media watcher;
 - the snapshot every 15 minutes, the MCP server, the daily update check, the weekly report and the nightly curation.
 
-It skips two optional jobs until their programs are installed: Ollama's, and Homebrew `tailscaled`'s.
+It skips two jobs:
+- the Ollama job, until Ollama is installed;
+- the `tailscale` job when Tailscale already runs its own daemon (the Mac app, or the root service `install_tailscale.sh` starts).
 
 - **Start-up delays:** the app jobs wait 1 to 3 minutes after login, so storage and Docker come up first.
 - **The MCP server** listens on 127.0.0.1:18765 only. `apply_tailscale_serve.sh` publishes it, with the apps, at `https://<mini>.<tailnet>.ts.net:8765/mcp`.
@@ -285,7 +287,7 @@ v2 replaces v1's setup. The server now runs from one manifest (`config/homelab.y
 
 ## What was tested
 
-On 2026-12-19, in a clean macOS 15.7.7 VM (Tart, the `macos-sequoia-base` image), cloned from GitHub as a new user would:
+On 2026-12-19, in a clean macOS 15.7.7 VM (Tart, the `macos-sequoia-base` image), cloned from GitHub as a new user would. `tests/e2e/vm/rehearse_install.sh` repeats it:
 
 | Step | In the VM |
 |---|---|
@@ -295,7 +297,7 @@ On 2026-12-19, in a clean macOS 15.7.7 VM (Tart, the `macos-sequoia-base` image)
 | 5 Plex and Jellyfin | Installed, first launch approved, data moved to faststore; both answer, started by their jobs |
 | 6 Tailscale | Installed; not signed in |
 | 7 Power, sudo rule | As written; only the manifest's `pmset` commands run without a password |
-| 8 LaunchD | 14 jobs installed (Ollama's skipped); the MCP server answers with a token and refuses without one (401); jobs come back after a restart |
+| 8 LaunchD | 13 jobs installed (the Ollama and `tailscale` jobs skipped); the MCP server answers with a token and refuses without one (401); after a restart, both tiers, Plex, Jellyfin, the landing page and the MCP server come back on their own |
 | 9–10 Secrets, tokens | Token created and used by an MCP client (81 tools for `ops`) |
 | 12 Check | `homelab status` fails only on what a VM can't have: Docker, the Tailscale sign-in and its mappings |
 
