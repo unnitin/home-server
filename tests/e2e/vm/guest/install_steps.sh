@@ -11,6 +11,9 @@
 #   - no Tailscale sign-in, no Plex claim, no iMessage
 # Prints one line per step, "STEP <n> ok|FAIL <what>", and exits 1 if any failed.
 set -euo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=assert_vm.sh
+source "$HERE/assert_vm.sh" || exit 3
 
 REF="${REF:-main}"
 REPO_URL="${REPO_URL:-https://github.com/unnitin/home-server.git}"
@@ -130,7 +133,7 @@ s10_token() {
     local token code
     cd "$HS" && token="$(homelab token create install-test --scope ops | grep -o 'hlk_[A-Za-z0-9_-]*' | head -1)" &&
         [[ -n "$token" ]] &&
-        MCP_TOKEN="$token" python3.11 "$(dirname "$0")/mcp_probe.py" http://127.0.0.1:18765/mcp >/tmp/install-probe.json &&
+        MCP_TOKEN="$token" python3.11 "$HERE/mcp_probe.py" http://127.0.0.1:18765/mcp >/tmp/install-probe.json &&
         python3.11 -c "import json; d=json.load(open('/tmp/install-probe.json')); print(len(d['tools']), 'tools;', d['calls']['system_overview']['summary'][:120])" &&
         code="$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:18765/mcp -H 'Content-Type: application/json' -d '{}')" &&
         echo "without a token: HTTP $code" && [[ "$code" == 401 ]]
