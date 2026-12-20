@@ -485,14 +485,12 @@ def build_server():
 
     @observe(
         "service_status",
-        "One service, or all: its health probe, ports, uptime, containers, "
-        "LaunchD job and the tiers it needs. Use to see whether something is up. "
-        "Returns state up/degraded/down/held/off per service; a service down "
-        "because a tier or service it needs is gone says so (`cause`), and a "
-        "`.boot` warning means it won't start after a reboot. A service that's "
-        "up is also asked what it knows: Immich's failed or paused jobs, a key "
-        "or Plex token it rejects, Plex libraries on a missing tier, containers "
-        "killed for memory or restarting.",
+        "One service, or all: health probe, ports, uptime, containers, LaunchD "
+        "job, needed tiers, and what a running one's API reports (failed or "
+        "paused Immich jobs, a rejected key or token, Plex libraries on a missing "
+        "tier, containers killed or restarting). Use to see whether something "
+        "works. Returns state up/degraded/down/held/off; `cause` names what took "
+        "it down; `.boot`: won't start after a reboot.",
     )
     async def service_status(
         service: ServiceOrAll = "all", verbose: bool = False
