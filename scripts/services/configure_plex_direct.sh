@@ -165,7 +165,7 @@ main() {
     echo "  3. Add libraries using the direct paths (no symlinks)"
     echo ""
     echo "🚀 Starting Plex now..."
-    open -a "Plex Media Server" 2>/dev/null || echo "  (Install Plex first if needed)"
+    open -ga "Plex Media Server" 2>/dev/null || echo "  (Install Plex first if needed)"
 }
 
 main "$@"

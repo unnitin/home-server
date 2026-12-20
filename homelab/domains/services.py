@@ -141,6 +141,15 @@ def service_report(
         if project.containers:
             app_checks.containers(add, name, project.containers)
 
+    if svc.optional and not job.loaded and not job.held and not up:
+        # An optional service that isn't installed or loaded (the local model on a
+        # fresh install): off, not a fault, and no incident.
+        for c in checks:
+            if c["status"] == "fail":
+                c["status"] = "ok"
+                c["message"] = f"{name} is off (optional; its job isn't loaded)"
+        up = None
+
     # The job itself: held on purpose, failing, or missing.
     if job.held:
         status = "ok" if up else "warn"

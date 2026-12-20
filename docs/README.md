@@ -8,8 +8,8 @@
 
 | Document | Purpose | When to Use |
 |----------|---------|-------------|
-| **[QUICKSTART.md](QUICKSTART.md)** | Fast setup guide (30 minutes) | First-time setup, want to get running quickly |
-| **[SETUP.md](SETUP.md)** | Detailed setup instructions | Need comprehensive setup guidance |
+| **[INSTALL.md](INSTALL.md)** | Install v2 from a clean Mac, or upgrade from v1 (tested in a clean VM) | First-time setup, or upgrading |
+| **[QUICKSTART.md](QUICKSTART.md)**, **[SETUP.md](SETUP.md)** | The v1 setup guides, kept for reference | Background on individual steps |
 | **[ENVIRONMENT.md](ENVIRONMENT.md)** | Environment variables reference | Customizing configuration, troubleshooting |
 
 ---

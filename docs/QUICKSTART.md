@@ -1,5 +1,7 @@
 # 📋 Quick Start Guide
 
+> **For v2, follow [INSTALL.md](INSTALL.md).** This guide predates v2 and doesn't cover the Python control plane, the MCP server's tokens, the sudo rule or the Keychain secrets.
+
 Get your Mac mini home server running in **30 minutes** with Plex, Immich, and secure remote access.
 
 ## 🎯 What You'll Have

@@ -1,6 +1,8 @@
 
 # 🔧 Setup Scripts
 
+> **For v2, follow [docs/INSTALL.md](../docs/INSTALL.md).** `setup_full.sh` runs many of its steps interactively, but not the Python package, the sudo rule, the Keychain secrets or the client tokens.
+
 This folder contains the entry points for setting up your Mac mini HomeServer.
 
 **📖 For detailed script documentation**: → [**🛠️ Scripts Reference**](../scripts/README.md)

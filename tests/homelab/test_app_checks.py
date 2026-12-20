@@ -13,6 +13,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fakes import Mini  # noqa: E402
 
+from homelab import config  # noqa: E402
 from homelab.adapters import docker, launchd  # noqa: E402
 from homelab.domains import app_checks, services  # noqa: E402
 
@@ -217,3 +218,24 @@ def test_the_overview_shows_failed_immich_jobs_and_stays_small(mini):
     r = health.overview()
     assert "service.immich.jobs" in [c["id"] for c in r["checks"]]
     assert len(json.dumps(r)) <= health.LIMIT
+
+
+# --- an optional service nobody installed --------------------------------------------
+
+
+def test_an_optional_service_that_isnt_loaded_is_off_not_down(mini):
+    mini.jobs[config.load().services["ollama"].launchd]["loaded"] = False
+    mini.http_down = {"ollama"}
+    mini.ready()
+    r, checks = report("ollama")
+    assert r["data"]["state"] == "off"
+    assert r["status"] == "ok", r["checks"]
+    assert checks["service.ollama.health"]["message"].startswith("ollama is off")
+
+
+def test_an_optional_service_whose_job_runs_but_fails_is_still_down(mini):
+    mini.http_down = {"ollama"}
+    mini.ready()
+    r, checks = report("ollama")
+    assert r["data"]["state"] == "down"
+    assert checks["service.ollama.health"]["status"] == "fail"

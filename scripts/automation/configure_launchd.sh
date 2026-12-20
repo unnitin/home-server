@@ -150,6 +150,15 @@ for service in "${SERVICES[@]}"; do
     continue
   fi
 
+  # io.homelab.ollama runs the optional local model (docs/OLLAMA.md). Without Ollama,
+  # launchd can't start it (exit 78) and would keep trying.
+  if [[ "$service" == "ollama" && ! -x "${HOMELAB_OLLAMA_BIN:-/opt/homebrew/opt/ollama/bin/ollama}" ]]; then
+    echo "   ⏭️  Skipping: Ollama isn't installed (optional: docs/OLLAMA.md)"
+    echo "      Once it is: scripts/automation/configure_launchd.sh ollama"
+    echo ""
+    continue
+  fi
+
   if install_plist "$service"; then
     if bootstrap "$service"; then
       INSTALLED=$((INSTALLED + 1))

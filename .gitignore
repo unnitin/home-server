@@ -80,3 +80,6 @@ test_temp_*
 
 # The harness: per-machine profiles (a cloud model name, the tailnet URL)
 agent/profiles.local.toml
+
+# pip install -e . (docs/INSTALL.md)
+*.egg-info/

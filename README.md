@@ -1,160 +1,61 @@
-# Mac Mini HomeServer (hakuna_mateti)
+# Mac Mini Home Server (hakuna_mateti)
 
-A complete, batteries-included setup for a Mac mini home server featuring **Native Plex**, **Immich** (self-hosted photos), secure **remote access via Tailscale**, and a scalable **storage architecture** using macOS AppleRAID.
+A Mac mini that serves your photos and your movies and looks after itself, and that an AI client can check and fix over your tailnet:
 
-## 🚀 Quick Start
+- **Immich**: photo backup and browsing, a Google Photos alternative (Docker on Colima)
+- **Plex and Jellyfin**: movies and TV (native apps)
+- **Three storage tiers** on AppleRAID mirrors: `faststore` (NVMe) for photos and app data, `warmstore` (SSD) for media, `coldstore` (HDD) for an archive
+- **Tailscale**: remote access over HTTPS from your own devices, never the open internet
+- **An MCP server**: Claude, another model, or a local one on the mini can see what's wrong, explain the root cause and take safe actions. Changes that matter wait for your approval by text.
 
-**New to this setup?** → [**📋 Quick Start Guide**](docs/QUICKSTART.md)  
-**Need environment variables?** → [**⚙️ Environment Setup**](docs/ENVIRONMENT.md)  
-**Want detailed setup?** → [**📖 Detailed Setup Guide**](docs/SETUP.md)  
-**Developing scripts?** → [**🛠️ Scripts Reference**](scripts/README.md)
+## Install
 
-## 🔧 Recent Updates
+**[docs/INSTALL.md](docs/INSTALL.md)**: from a clean Mac to a running server in about an hour. It was tested end to end in a clean macOS 15 VM for v2.0.0. Upgrading from v1? The guide has a section for that.
 
-**HTTPS & DNS Fix (Latest)**: This setup now includes automatic HTTPS configuration with DNS resolution fixes for seamless access via secure URLs like `https://your-device.tailnet.ts.net`. The setup handles Homebrew prefix detection for both Intel and Apple Silicon Macs, and includes proper permission handling for storage operations.
-
-## 📁 What You Get
-
-### Core Services
-- **🎬 Plex Media Server** (native app) - Stream movies, TV shows, music with hardware transcoding
-- **📺 Jellyfin** (native/Docker) - Open-source media streaming via Tailscale
-- **📸 Immich** (Docker via Colima) - Self-hosted photo backup and browsing (Google Photos alternative)
-- **🔒 Tailscale** - Secure remote access with HTTPS to your services from anywhere
-
-### Storage Architecture
-- **⚡ faststore** (NVMe): High-speed storage for photos → `/Volumes/faststore`
-- **💾 warmstore** (SSD): Media library storage → `/Volumes/warmstore`  
-- **🗄️ coldstore** (HDD): Archive storage → `/Volumes/coldstore`
-
-**Storage Scaling**: 2 disks = mirror, 4 disks = RAID10. Rebuild scripts handle growth.
-
-### Automation & Monitoring
-- **🤖 LaunchD Jobs** - Auto-start services on boot
-- **📊 Diagnostics Suite** - Health checks for all components
-- **🔄 Update Checker** - Weekly automated update checks
-
-## 📚 Documentation
-
-### Getting Started
-- [📋 **Quick Start Guide**](docs/QUICKSTART.md) - Get running in 30 minutes
-- [⚙️ **Environment Variables**](docs/ENVIRONMENT.md) - Configuration reference
-- [📖 **Detailed Setup Guide**](docs/SETUP.md) - Step-by-step comprehensive setup
-
-### User Guides
-- [📱 **User Guide**](docs/USER-GUIDE.md) - How to use Plex and Immich on web and mobile
-- [🔧 **Admin Guide**](docs/ADMIN-GUIDE.md) - Server administration and user management
-
-### Service Guides  
-- [🎬 **Plex Setup & Usage**](docs/PLEX.md) - Native Plex installation and configuration
-- [📺 **Jellyfin Setup & Usage**](docs/JELLYFIN.md) - Open-source media server setup
-- [📸 **Immich Setup & Usage**](docs/IMMICH.md) - Photo management and Google Takeout import
-- [🔒 **Tailscale Setup & Usage**](docs/TAILSCALE.md) - Remote access configuration
-- [🧠 **Ollama (local model)**](docs/OLLAMA.md) - The harness's private model on the mini
-
-### Advanced Topics
-- [💾 **Storage Management**](docs/STORAGE.md) - RAID setup, growth, and backups
-- [🤖 **Automation & LaunchD**](docs/AUTOMATION.md) - Auto-start and scheduled tasks
-- [📊 **Diagnostics & Monitoring**](docs/DIAGNOSTICS.md) - Health checks and troubleshooting
-- [🔧 **Troubleshooting**](docs/TROUBLESHOOTING.md) - Common issues and solutions
-- [🤖 **MCP Health Server**](docs/MCP.md) - Ask Claude about server health via Tailscale
-
-## 🎯 Setup Options
-
-Choose your setup method:
-
-### 1. Interactive Setup (Recommended for first-time users)
-```bash
-cd ~/Documents/home-server
-setup/setup_full.sh
-```
-
-### 2. Quick Bootstrap (Safe preparation)
-```bash
-setup/setup.sh
-```
-
-### 3. Automated Setup (For advanced users)
-```bash
-setup/setup_flags.sh --all
-```
-
-## 🌟 Post-Setup: Using Your Server
-
-After setup, you'll have access to:
-
-### 🎬 Plex Media Server
-- **Local**: http://localhost:32400/web
-- **Remote**: https://your-macmini.tailnet.ts.net:32400
-
-### 📸 Immich Photo Management  
-- **Local**: http://localhost:2283
-- **Remote**: https://your-macmini.tailnet.ts.net
-
-### 🏠 Server Dashboard
-- **Home Page**: https://your-macmini.tailnet.ts.net  
-- Simple landing page with direct service links
-
-## 🗂️ Repository Structure
+## How it fits together
 
 ```
-home-server/
-├── 📄 README.md                    # This file - main navigation
-├── 📁 docs/                       # 📚 Detailed documentation
-│   ├── QUICKSTART.md              # Quick start guide
-│   ├── SETUP.md                   # Detailed setup steps
-│   ├── ENVIRONMENT.md             # Environment variables
-│   ├── ADMIN-GUIDE.md             # Server administration
-│   ├── USER-GUIDE.md              # End-user guide
-│   ├── USER-SETUP-GUIDE.md        # User onboarding
-│   ├── PLEX.md                    # Plex setup & usage
-│   ├── JELLYFIN.md                # Jellyfin setup & usage
-│   ├── IMMICH.md                  # Immich setup & usage
-│   ├── TAILSCALE.md               # Remote access setup
-│   ├── STORAGE.md                 # Storage management
-│   ├── AUTOMATION.md              # LaunchD & automation
-│   ├── DIAGNOSTICS.md             # Monitoring & health checks
-│   └── TROUBLESHOOTING.md         # Common issues
-├── 🔧 setup/                      # Setup entry points
-│   ├── setup.sh                   # Safe bootstrap
-│   ├── setup_full.sh              # Interactive setup
-│   ├── setup_flags.sh             # Automated setup
-│   └── README.md                  # Setup documentation
-├── 📜 scripts/                    # Individual setup scripts
-├── 🐳 services/                   # Service configurations
-│   ├── immich/                    # Immich Docker setup
-├── 🤖 launchd/                    # Auto-start configurations
-└── 🔍 diagnostics/                # Health check scripts
+your devices ──tailnet (HTTPS)──► tailscale serve ──► Immich :2283 · Plex :32400 · Jellyfin :8096 · landing :443
+                                                └───► MCP server :8765 → 127.0.0.1:18765 (token required)
+
+config/homelab.yaml   the manifest: tiers, services, ports, LaunchD jobs, tailnet mappings
+homelab/              the control plane (Python): every check, action and approval
+homelab_mcp/          the MCP server: tokens, scopes, audit log
+agent/                a model-agnostic client and the local-model harness
+scripts/ diagnostics/ the shell layer: storage, services, LaunchD, health checks
+launchd/              the jobs that start everything at login, in boot order
 ```
 
-## 🚨 Important Notes
+**Safety comes from the server, not the prompt.** Every tool has a tier:
+- **Reads:** anything with a token can read.
+- **Safe actions:** a dry run unless you say otherwise.
+- **Changes:** a plan whose code is texted to you, and that runs only once you approve it.
+- **Erasing disks:** never exposed as a tool at all.
 
-- **macOS Compatibility**: Tested on Apple Silicon macOS with Homebrew
-- **Storage Rebuilds**: RAID operations are **destructive** - backup first!
-- **Security**: All remote access uses Tailscale's encrypted mesh VPN
-- **Updates**: Automated weekly update checks with manual approval
+Every call is audited, and secrets live in the Keychain. [docs/MCP.md](docs/MCP.md) has the details.
 
-## 💡 Common Use Cases
+## Documentation
 
-### Fresh Installation
-1. [📋 Follow Quick Start](docs/QUICKSTART.md)
-2. [📖 Complete Detailed Setup](docs/SETUP.md) 
-3. [📸 Import Google Photos](docs/IMMICH.md#google-takeout-import)
+| Start here | |
+|---|---|
+| [INSTALL.md](docs/INSTALL.md) | Install, or upgrade from v1 |
+| [MCP.md](docs/MCP.md) | The tools, scopes, approvals, and connecting clients |
+| [USER-GUIDE.md](docs/USER-GUIDE.md) | Using Plex, Jellyfin and Immich on the web and on phones |
 
-### Adding Storage
-1. [💾 Plan storage expansion](docs/STORAGE.md#scaling-storage)
-2. [🔧 Backup existing data](docs/STORAGE.md#backup-and-restore)
-3. [⚡ Rebuild RAID arrays](docs/STORAGE.md#rebuilding-arrays)
+| Services | Operations |
+|---|---|
+| [IMMICH.md](docs/IMMICH.md): photos, Google Takeout import | [STORAGE.md](docs/STORAGE.md): tiers, mirrors, rebuilds |
+| [PLEX.md](docs/PLEX.md), [JELLYFIN.md](docs/JELLYFIN.md) | [AUTOMATION.md](docs/AUTOMATION.md): LaunchD jobs, snapshots |
+| [TAILSCALE.md](docs/TAILSCALE.md): remote access | [DIAGNOSTICS.md](docs/DIAGNOSTICS.md), [TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) |
+| [OLLAMA.md](docs/OLLAMA.md): the local model | [RECOVERY.md](docs/RECOVERY.md): after a failure |
+| [PARENTAL-CONTROLS.md](docs/PARENTAL-CONTROLS.md) | [docs/mcp-refactor/](docs/mcp-refactor/): the design behind v2 |
 
-### Remote Access Setup
-1. [🔒 Install Tailscale](docs/TAILSCALE.md)
-2. [📱 Configure mobile apps](docs/TAILSCALE.md#mobile-setup)
+## Important
 
-## 🆘 Need Help?
+- **Storage scripts erase disks.** They refuse to run without `RAID_I_UNDERSTAND_DATA_LOSS=1`, and never erase a disk or set that holds a file system. Keep a copy of your photos somewhere else: a mirror isn't a backup.
+- **Apple Silicon and macOS 15**, with Homebrew. Keep the checkout at `~/home-server`, not under `~/Documents` and not in a git worktree.
+- **What's new in v2.0.0:** [CHANGELOG.md](CHANGELOG.md).
 
-- **Setup Issues**: [🔧 Troubleshooting Guide](docs/TROUBLESHOOTING.md)
-- **Health Checks**: [📊 Diagnostics Guide](docs/DIAGNOSTICS.md)
-- **Environment Config**: [⚙️ Environment Variables](docs/ENVIRONMENT.md)
+## License
 
----
-
-**Ready to get started?** → [📋 **Quick Start Guide**](docs/QUICKSTART.md)
+MIT: see [LICENSE](LICENSE).

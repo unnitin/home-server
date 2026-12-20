@@ -6,6 +6,7 @@ Two tools for trying changes on something other than the live server.
 |---|---|---|
 | `data_guard.py` | Snapshots real data and backups, and proves a later snapshot shows no change | Ready |
 | `vm.sh`, `rehearse_phase0.sh` | Runs the Phase 0 deploy (repo move, `configure_launchd.sh`, reboot) in a disposable macOS VM | Ready |
+| `rehearse_install.sh` | Follows [docs/INSTALL.md](../../../docs/INSTALL.md) in a clean macOS VM (the base image, not the golden one), cloned from GitHub at a ref, then restarts it: everything must come back on its own (`guest/install_steps.sh` says what stands in for what a VM can't do) | Ready |
 
 ## data_guard.py
 
