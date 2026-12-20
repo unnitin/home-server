@@ -21,6 +21,7 @@ class Container:
     restarts: int = 0
     started: str = ""
     exit_code: int = 0
+    oom_killed: bool = False  # the kernel killed its last run for memory
 
     @property
     def ok(self) -> bool:
@@ -57,6 +58,7 @@ def compose_ps(compose_file: Path) -> Project:
     containers = []
     for row in rows:
         extra = detail.get(row["Name"], {})
+        state = extra.get("State") or {}
         containers.append(
             Container(
                 name=row["Name"],
@@ -66,8 +68,9 @@ def compose_ps(compose_file: Path) -> Project:
                 image=row.get("Image", ""),
                 status=row.get("Status", ""),
                 restarts=int(extra.get("RestartCount", 0)),
-                started=(extra.get("State") or {}).get("StartedAt", ""),
-                exit_code=int(row.get("ExitCode", 0) or 0),
+                started=state.get("StartedAt", ""),
+                exit_code=int(row.get("ExitCode", state.get("ExitCode", 0)) or 0),
+                oom_killed=bool(state.get("OOMKilled")),
             )
         )
     return Project(runtime=True, containers=tuple(containers))

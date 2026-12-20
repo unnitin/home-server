@@ -17,6 +17,7 @@ from homelab import exec as hexec
 from homelab import result as R
 from homelab.adapters import diskutil, docker, launchd
 from homelab.adapters import http as hhttp
+from homelab.domains import app_checks
 
 
 def listener_pid(port: int) -> Optional[int]:
@@ -67,8 +68,10 @@ def service_report(
     view: dict[str, Any] = {"kind": svc.kind, "job": _job_view(job)}
     checks: list[dict] = []
 
-    def add(suffix: str, status: str, message: str) -> None:
-        checks.append(R.check(f"service.{name}.{suffix}", status, message, name))
+    def add(suffix: str, status: str, message: str, cause: Optional[str] = None):
+        checks.append(
+            R.check(f"service.{name}.{suffix}", status, message, name, cause=cause)
+        )
 
     up: Optional[bool] = None  # None: nothing about the service itself to ask
     if svc.health and svc.health.http:
@@ -100,10 +103,12 @@ def service_report(
             add(
                 "listening",
                 "ok" if up else "fail",
-                f"{name} listening on {', '.join(map(str, ports))}"
-                if up
-                else f"{name} not listening on "
-                + ", ".join(str(p) for p, pid in listening.items() if pid is None),
+                (
+                    f"{name} listening on {', '.join(map(str, ports))}"
+                    if up
+                    else f"{name} not listening on "
+                    + ", ".join(str(p) for p, pid in listening.items() if pid is None)
+                ),
             )
 
     if svc.kind == "compose" and svc.compose_dir:
@@ -130,10 +135,11 @@ def service_report(
             add(
                 "containers",
                 "fail",
-                f"{name}: "
-                + ", ".join(f"{c.name} {c.state} {c.health}".strip() for c in bad),
+                f"{name}: " + ", ".join(app_checks.container_problem(c) for c in bad),
             )
             up = False
+        if project.containers:
+            app_checks.containers(add, name, project.containers)
 
     # The job itself: held on purpose, failing, or missing.
     if job.held:
@@ -169,9 +175,17 @@ def service_report(
     elif up is None:
         up = job.loaded and not job.failed
 
+    if up and svc.api and name in app_checks.APPS:  # what the service itself knows
+        app_checks.APPS[name](add, view, m, mounted)
+
     deps = [d for d in svc.depends_on if d in m.storage.tiers and not mounted.get(d)]
     if deps and up:
-        add("depends", "warn", f"{name} is up but {', '.join(deps)} is not mounted")
+        add(
+            "depends",
+            "warn",
+            f"{name} is up but {', '.join(deps)} is not mounted",
+            cause=f"storage.{deps[0]}.mounted",
+        )
     if deps and up is False:
         # Down because a tier it needs is gone: the tier is the problem to fix.
         # Its job is a separate matter (unloaded by hand, say), so it keeps its own.

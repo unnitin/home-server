@@ -33,7 +33,7 @@ class SecretRejected(ApiError):
             f"{service}: the API rejected the secret (HTTP {status}); "
             f"replace it: homelab secrets set {secret}"
         )
-        self.service, self.secret = service, secret
+        self.service, self.secret, self.status = service, secret, status
 
 
 @dataclass

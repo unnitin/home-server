@@ -95,8 +95,9 @@ def test_reading_without_a_database_says_so(state_db):
 
 
 def test_a_snapshot_records_metrics_and_versions(conn, mini, monkeypatch):
+    mini.immich_failed = {"faceDetection": 3}
     out = snap(conn, mini, "2026-11-27T10:00:00Z", monkeypatch)
-    # warn: the recorded Immich queues hold 3 failed face-detection jobs
+    # warn: Immich holds 3 failed face-detection jobs, which never open an incident
     assert out["overall"] == "warn" and out["incidents"]["opened"] == []
     names = set(history.metrics(conn))
     assert {
@@ -383,9 +384,11 @@ def test_backup_to_coldstore_once_a_day(conn, tmp_path, monkeypatch):
     monkeypatch.setattr(
         diskutil,
         "volume",
-        lambda mount: diskutil.Volume(mount, "c", "disk9s1", "apfs")
-        if mount == str(cold)
-        else None,
+        lambda mount: (
+            diskutil.Volume(mount, "c", "disk9s1", "apfs")
+            if mount == str(cold)
+            else None
+        ),
     )
     memory.note(conn, "a fact worth keeping", "fact", "cli")
     day = datetime(2026, 11, 27, 3, tzinfo=timezone.utc)
